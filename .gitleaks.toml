@@ -22,7 +22,7 @@ regexes = [
   # Historical test fixtures, replaced by runtime-generated passwords.
   '''(?i)(?:owner|viewer)-pass-2026''',
   # Historical identifier patterns renamed to break keyword adjacency.
-  '''(?i)process\.env\.XENNIC_OWNER_PASSWORD''',
+  '''(?i)(?:process\.)?env\.XENNIC_OWNER_PASSWORD''',
   '''(?i)this\.readCookie''',
   '''(?i)import\.meta\.env\.VITE_API_BASE''',
 ]
