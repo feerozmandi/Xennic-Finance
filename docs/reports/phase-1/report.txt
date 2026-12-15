@@ -133,7 +133,7 @@ docker-compose.yml، docker-compose.test.yml
 
 شاخهٔ پایه:   dev در کامیت 8a63a5d (Initial commit)
 شاخهٔ کار:    feature/phase-1-foundation
-کامیت‌های این شاخه (۹ کامیت، از پایه تا سربرگ):
+کامیت‌های این شاخه (کامیت‌های پیاده‌سازی و امنیت از پایه تا سربرگ):
 
   968e5bc  feat(phase-1): foundation for Persian accounting platform
   106b827  docs(phase-1): add foundation delivery report
@@ -144,6 +144,9 @@ docker-compose.yml، docker-compose.test.yml
   224fe8a  chore(security): exclude superseded commits with replaced placeholders
   45790bf  ci(security): scan full branch history for secret detection
   307f6d7  fix(security): stop generic-api-key false positives in secret scanning
+
+این گزارش و به‌روزرسانی مستندات امنیتی در کامیت مستنداتِ پس از این
+رشته ثبت شده‌اند.
 
 کامیت‌های ۶d1bdd0 تا 307f6d7 فقط ابزار و CI را دست‌کاری می‌کنند؛ هیچ فایل
 منطق مالی، مهاجرت یا رابط کاربری را تغییر ندادند. کامیت ۳۰۷f6d7 دو خط
