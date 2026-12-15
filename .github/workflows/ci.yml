@@ -113,3 +113,5 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_CONFIG: .gitleaks.toml
+          # Scan the full branch history instead of only the PR commit range.
+          BASE_REF: origin/dev
