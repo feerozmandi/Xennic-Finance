@@ -10,6 +10,12 @@ useDefault = true
 [[allowlists]]
 description = 'Machine-generated Prisma Client output and replaced historical literals'
 regexTarget = 'line'
+# Commits whose placeholder literals were replaced by later commits; the
+# current tree is scanned normally.
+commits = [
+  '968e5bc1b419e5447a19daf5efce8c92f36a20f4',
+  '106b827bbdbd63067a20b1747c2973d5a6494fc8',
+]
 paths = [
   '''apps/api/src/generated/prisma/.*''',
 ]
