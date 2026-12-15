@@ -7,38 +7,22 @@
 [extend]
 useDefault = true
 
-[allowlist]
-description = 'Machine-generated output and replaced historical literals'
+[[allowlists]]
+description = 'Machine-generated Prisma Client output and replaced historical literals'
 regexTarget = 'line'
 paths = [
   '''apps/api/src/generated/prisma/.*''',
 ]
-
-# Historical placeholder values in .env.example, replaced by low-entropy
-# placeholders (`change-me-*`) in the current tree.
-[[allowlist.regexes]]
-description = 'Historical .env.example placeholder values'
-regex = '''(?i)replace-with-a-(?:long-random|local-development|local-test)-password'''
-
-# Historical CI-only placeholder, replaced in the current workflow.
-[[allowlist.regexes]]
-description = 'Historical CI-only placeholder value'
-regex = '''(?i)xennic_ci_only_password'''
-
-# Historical test fixtures, replaced by runtime-generated passwords.
-[[allowlist.regexes]]
-description = 'Historical test fixture passwords'
-regex = '''(?i)(?:owner|viewer)-pass-2026'''
-
-# Historical identifier patterns that were renamed to break keyword adjacency.
-[[allowlist.regexes]]
-description = 'Historical environment lookup pattern'
-regex = '''(?i)process\.env\.XENNIC_OWNER_PASSWORD'''
-
-[[allowlist.regexes]]
-description = 'Historical guard helper name'
-regex = '''(?i)this\.readCookie'''
-
-[[allowlist.regexes]]
-description = 'Historical client base URL constant'
-regex = '''(?i)import\.meta\.env\.VITE_API_BASE'''
+regexes = [
+  # Historical .env.example placeholders, replaced by low-entropy
+  # `change-me-*` values in the current tree.
+  '''(?i)replace-with-a-(?:long-random|local-development|local-test)-password''',
+  # Historical CI-only placeholder, replaced in the current workflow.
+  '''(?i)xennic_ci_only_password''',
+  # Historical test fixtures, replaced by runtime-generated passwords.
+  '''(?i)(?:owner|viewer)-pass-2026''',
+  # Historical identifier patterns renamed to break keyword adjacency.
+  '''(?i)process\.env\.XENNIC_OWNER_PASSWORD''',
+  '''(?i)this\.readCookie''',
+  '''(?i)import\.meta\.env\.VITE_API_BASE''',
+]
