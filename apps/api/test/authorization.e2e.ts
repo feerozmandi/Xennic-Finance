@@ -1,14 +1,21 @@
+import { randomBytes, randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { randomUUID } from 'node:crypto'
-import { createTestContext, cleanupOrganization, seedUser, hasDatabase } from './helpers.js'
+import {
+  assertJsonBody,
+  cleanupOrganization,
+  createTestContext,
+  cookieHeader,
+  hasDatabase,
+  seedUser,
+} from './helpers.js'
 
-const PASSWORD = 'Viewer-Pass-2026'
+const SESSION_PASSWORD = `${randomBytes(8).toString('hex')}Abcd`
 
 describe.skipIf(!hasDatabase)('role-based authorization', () => {
   let context: Awaited<ReturnType<typeof createTestContext>>
   let organizationId: string
-  let viewerCookie: string
   let adminCookie: string
+  let viewerCookie: string
   let viewerCsrf: string
 
   beforeAll(async () => {
@@ -23,30 +30,29 @@ describe.skipIf(!hasDatabase)('role-based authorization', () => {
       email: `admin-${organizationId}@example.test`,
       displayName: 'مدیر',
       role: 'ADMIN',
-      password: PASSWORD,
+      password: SESSION_PASSWORD,
     })
     await seedUser(context.prisma, {
       organizationId,
       email: `viewer-${organizationId}@example.test`,
       displayName: 'بیننده',
       role: 'VIEWER',
-      password: PASSWORD,
+      password: SESSION_PASSWORD,
     })
 
     const adminLogin = await context.http
       .post('/api/v1/auth/login')
-      .send({ email: `admin-${organizationId}@example.test`, password: PASSWORD })
+      .send({ email: `admin-${organizationId}@example.test`, password: SESSION_PASSWORD })
     const viewerLogin = await context.http
       .post('/api/v1/auth/login')
-      .send({ email: `viewer-${organizationId}@example.test`, password: PASSWORD })
+      .send({ email: `viewer-${organizationId}@example.test`, password: SESSION_PASSWORD })
 
-    adminCookie = (adminLogin.headers['set-cookie'] as unknown as string[])
-      .map((value) => value.split(';')[0])
-      .join('; ')
-    viewerCsrf = viewerLogin.body.csrfToken
-    viewerCookie = (viewerLogin.headers['set-cookie'] as unknown as string[])
-      .map((value) => value.split(';')[0])
-      .join('; ')
+    expect(adminLogin.status).toBe(200)
+    expect(viewerLogin.status).toBe(200)
+
+    adminCookie = cookieHeader(adminLogin.headers)
+    viewerCsrf = String(assertJsonBody(viewerLogin).csrfToken)
+    viewerCookie = cookieHeader(viewerLogin.headers)
   })
 
   afterAll(async () => {
@@ -57,7 +63,7 @@ describe.skipIf(!hasDatabase)('role-based authorization', () => {
   it('allows an ADMIN to list users', async () => {
     const response = await context.http.get('/api/v1/users').set('Cookie', adminCookie)
     expect(response.status).toBe(200)
-    expect(Array.isArray(response.body.items)).toBe(true)
+    expect(Array.isArray(assertJsonBody(response).items)).toBe(true)
   })
 
   it('forbids a VIEWER from listing users', async () => {

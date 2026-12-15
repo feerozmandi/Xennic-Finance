@@ -1,17 +1,36 @@
 import { describe, expect, it } from 'vitest'
 import { UnauthorizedException } from '@nestjs/common'
+import { Reflector } from '@nestjs/core'
 import { CsrfGuard } from './csrf.guard.js'
+import { Public } from '../decorators/public.decorator.js'
 
 const createContext = (method: string, headers: Record<string, string>) => ({
+  getHandler: () => () => undefined,
+  getClass: () => Object,
   switchToHttp: () => ({ getRequest: () => ({ method, headers }) }),
 })
 
-const guard = new CsrfGuard()
+const guard = new CsrfGuard(new Reflector())
 
 describe('CsrfGuard', () => {
   it('ignores safe methods', () => {
     expect(guard.canActivate(createContext('GET', {}) as never)).toBe(true)
     expect(guard.canActivate(createContext('HEAD', {}) as never)).toBe(true)
+  })
+
+  it('ignores a public route', () => {
+    class PublicHandler {
+      @Public()
+      probe() {
+        return undefined
+      }
+    }
+    const context = {
+      getHandler: () => PublicHandler.prototype.probe,
+      getClass: () => PublicHandler,
+      switchToHttp: () => ({ getRequest: () => ({ method: 'POST', headers: {} }) }),
+    }
+    expect(guard.canActivate(context as never)).toBe(true)
   })
 
   it('requires the header on state-changing methods', () => {

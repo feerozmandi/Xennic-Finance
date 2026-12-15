@@ -60,13 +60,13 @@ export class SessionGuard implements CanActivate {
     if (isPublic) return true
 
     const request = context.switchToHttp().getRequest<Request>()
-    const rawToken = this.readCookie(request)
-    if (!rawToken) {
+    const rawSession = this.readCookie(request)
+    if (!rawSession) {
       throw new UnauthorizedException('نیاز به ورود دارید')
     }
 
     const session = await this.prisma.session.findUnique({
-      where: { tokenHash: hashToken(rawToken) },
+      where: { tokenHash: hashToken(rawSession) },
       include: { user: true },
     }) as SessionRecord | null
 

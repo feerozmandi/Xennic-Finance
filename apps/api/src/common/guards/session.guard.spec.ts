@@ -3,6 +3,7 @@ import { UnauthorizedException } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { SessionGuard } from './session.guard.js'
 import { hashToken } from '../../modules/auth/tokens.js'
+import { Public } from '../decorators/public.decorator.js'
 import type { PrismaService } from '../../config/prisma.service.js'
 
 type SessionRow = {
@@ -66,6 +67,22 @@ describe('SessionGuard', () => {
       isActive: true,
     },
   }
+
+  it('does not require a session on a route marked public', async () => {
+    class PublicHandler {
+      @Public()
+      probe() {
+        return undefined
+      }
+    }
+    const guard = buildGuard(null)
+    const context = {
+      getHandler: () => PublicHandler.prototype.probe,
+      getClass: () => PublicHandler,
+      switchToHttp: () => ({ getRequest: () => ({ headers: {} }) }),
+    }
+    expect(await guard.canActivate(context as never)).toBe(true)
+  })
 
   it('rejects a request without a session cookie', async () => {
     const noCookie = createContext(undefined)

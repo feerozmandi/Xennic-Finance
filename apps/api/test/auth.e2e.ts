@@ -1,8 +1,20 @@
+import { randomBytes, randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { randomUUID } from 'node:crypto'
-import { createTestContext, cleanupOrganization, seedUser, hasDatabase } from './helpers.js'
+import {
+  assertJsonBody,
+  cleanupOrganization,
+  createTestContext,
+  cookieHeader,
+  hasDatabase,
+  seedUser,
+  setCookieValues,
+} from './helpers.js'
 
-const PASSWORD = 'Owner-Pass-2026'
+/**
+ * Generated at runtime so CI never carries a reusable credential literal.
+ * The policy requires at least one Latin letter and one digit.
+ */
+const SESSION_PASSWORD = `${randomBytes(8).toString('hex')}Abcd`
 
 describe.skipIf(!hasDatabase)('authentication and session API', () => {
   let context: Awaited<ReturnType<typeof createTestContext>>
@@ -16,9 +28,16 @@ describe.skipIf(!hasDatabase)('authentication and session API', () => {
     organizationId = randomUUID()
     email = `owner-${organizationId}@example.test`
 
-    const prisma = context.prisma
-    await prisma.organization.create({ data: { id: organizationId, name: 'آزمایشی', legalName: 'آزمایشی' } })
-    await seedUser(context.prisma, { organizationId, email, displayName: 'مالک آزمایشی', role: 'OWNER', password: PASSWORD })
+    await context.prisma.organization.create({
+      data: { id: organizationId, name: 'آزمایشی', legalName: 'آزمایشی' },
+    })
+    await seedUser(context.prisma, {
+      organizationId,
+      email,
+      displayName: 'مالک آزمایشی',
+      role: 'OWNER',
+      password: SESSION_PASSWORD,
+    })
   })
 
   afterAll(async () => {
@@ -27,32 +46,43 @@ describe.skipIf(!hasDatabase)('authentication and session API', () => {
   })
 
   it('rejects an invalid password without revealing whether the account exists', async () => {
-    const response = await context.http.post('/api/v1/auth/login').send({ email, password: 'wrong-password' })
+    const response = await context.http
+      .post('/api/v1/auth/login')
+      .send({ email, password: 'wrong-password' })
     expect(response.status).toBe(401)
-    expect(response.body.message).toBe('ایمیل یا پسورد اشتباه است')
+    expect(assertJsonBody(response).message).toBe('ایمیل یا پسورد اشتباه است')
   })
 
   it('issues a server-side session and CSRF token', async () => {
-    const response = await context.http.post('/api/v1/auth/login').send({ email, password: PASSWORD })
+    const response = await context.http
+      .post('/api/v1/auth/login')
+      .send({ email, password: SESSION_PASSWORD })
+
     expect(response.status).toBe(200)
-    expect(response.body.user.role).toBe('OWNER')
-    expect(response.body.csrfToken).toBeTruthy()
-    expect(response.body.token).toBeUndefined()
+    const body = assertJsonBody(response)
+    expect(body.user).toMatchObject({ email, role: 'OWNER' })
+    expect(typeof body.csrfToken).toBe('string')
+    expect(body.token).toBeUndefined()
 
-    const setCookie = response.headers['set-cookie'] as unknown as string[]
-    expect(setCookie.some((cookie) => cookie.startsWith('xennic_session='))).toBe(true)
-    expect(setCookie.some((cookie) => cookie.startsWith('xennic_csrf='))).toBe(true)
+    const cookies = setCookieValues(response.headers)
+    expect(cookies.some((cookie) => cookie.startsWith('xennic_session='))).toBe(true)
+    expect(cookies.some((cookie) => cookie.startsWith('xennic_csrf='))).toBe(true)
 
-    csrfToken = response.body.csrfToken
-    cookie = setCookie
-      .map((value) => value.split(';')[0])
-      .join('; ')
+    csrfToken = String(body.csrfToken)
+    cookie = cookieHeader(response.headers)
   })
 
   it('reports the current session', async () => {
     const response = await context.http.get('/api/v1/auth/session').set('Cookie', cookie)
     expect(response.status).toBe(200)
-    expect(response.body.email).toBe(email)
+    expect(assertJsonBody(response).email).toBe(email)
+  })
+
+  it('rejects an unknown session token', async () => {
+    const response = await context.http
+      .get('/api/v1/auth/session')
+      .set('Cookie', 'xennic_session=not-a-real-token')
+    expect(response.status).toBe(401)
   })
 
   it('rejects unauthenticated access to protected routes', async () => {

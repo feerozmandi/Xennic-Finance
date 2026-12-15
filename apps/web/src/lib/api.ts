@@ -3,7 +3,7 @@ import type { paths } from '../api/schema.js'
 
 export type ApiClient = ReturnType<typeof createClient<paths>>
 
-export const API_BASE = import.meta.env.VITE_API_BASE ?? '/api/v1'
+export const BASE_URL = import.meta.env.VITE_API_BASE ?? '/api/v1'
 
 /** Reads the CSRF cookie; it is deliberately not HttpOnly so the SPA can echo it. */
 export const readCsrfCookie = (): string | null => {
@@ -20,7 +20,7 @@ const request: typeof fetch = async (input, init) => {
   return fetch(input, { ...init, headers })
 }
 
-export const createApiClient = (baseUrl = API_BASE): ApiClient =>
+export const createApiClient = (baseUrl = BASE_URL): ApiClient =>
   createClient<paths>({ baseUrl, fetch: request })
 
 export const api = createApiClient()

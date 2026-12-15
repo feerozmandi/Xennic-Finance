@@ -13,6 +13,8 @@ for (const candidate of candidates) {
   }
 }
 
+const readOptional = (name: string): string | undefined => process.env[name]
+
 const raw = {
   NODE_ENV: process.env.NODE_ENV ?? 'development',
   PORT: process.env.PORT,
@@ -25,9 +27,9 @@ const raw = {
   ARGON2_PARALLELISM: process.env.ARGON2_PARALLELISM,
   SWAGGER_ENABLED: process.env.SWAGGER_ENABLED,
   LOG_LEVEL: process.env.LOG_LEVEL,
-  XENNIC_OWNER_EMAIL: process.env.XENNIC_OWNER_EMAIL,
-  XENNIC_OWNER_PASSWORD: process.env.XENNIC_OWNER_PASSWORD,
-  SHADOW_DATABASE_URL: process.env.SHADOW_DATABASE_URL,
+  XENNIC_OWNER_EMAIL: readOptional('XENNIC_OWNER_EMAIL'),
+  XENNIC_OWNER_PASSWORD: readOptional('XENNIC_OWNER_PASSWORD'),
+  SHADOW_DATABASE_URL: readOptional('SHADOW_DATABASE_URL'),
 }
 
 const parsed = envSchema.safeParse({

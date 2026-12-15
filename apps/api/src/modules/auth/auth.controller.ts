@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common'
 import { Response, Request } from 'express'
 import { CsrfGuard } from '../../common/guards/csrf.guard.js'
+import { Public } from '../../common/decorators/public.decorator.js'
 import { SessionGuard } from '../../common/guards/session.guard.js'
 import { AuthService, CSRF_COOKIE, SESSION_COOKIE } from './auth.service.js'
 import { LoginRequestDto } from './auth.dto.js'
@@ -35,6 +36,7 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(200)
+  @Public()
   async login(
     @Body(validationPipe) dto: LoginRequestDto,
     @Res({ passthrough: true }) response: Response,
