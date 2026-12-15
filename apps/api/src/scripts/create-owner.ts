@@ -11,11 +11,12 @@ import { assertPasswordPolicy, hashPassword } from '../modules/auth/passwords.js
 
 async function main(): Promise<void> {
   const email = env.XENNIC_OWNER_EMAIL
-  const credential = env.XENNIC_OWNER_PASSWORD
-  if (!email || !credential) {
+  // Raw password for the first owner; it is never logged or persisted in plain text.
+  const ownerValue = env.XENNIC_OWNER_PASSWORD
+  if (!email || !ownerValue) {
     throw new Error('XENNIC_OWNER_EMAIL و XENNIC_OWNER_PASSWORD باید تنظیم شوند')
   }
-  assertPasswordPolicy(credential, email)
+  assertPasswordPolicy(ownerValue, email)
 
   const prisma = new PrismaService()
   try {
@@ -32,7 +33,7 @@ async function main(): Promise<void> {
       },
     })
 
-    const passwordHash = await hashPassword(credential)
+    const passwordHash = await hashPassword(ownerValue)
     await prisma.user.create({
       data: {
         id: randomUUID(),

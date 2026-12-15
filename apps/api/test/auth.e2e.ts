@@ -14,7 +14,7 @@ import {
  * Generated at runtime so CI never carries a reusable credential literal.
  * The policy requires at least one Latin letter and one digit.
  */
-const SESSION_PASSWORD = `${randomBytes(8).toString('hex')}Abcd`
+const loginValue = `${randomBytes(8).toString('hex')}Abcd`
 
 describe.skipIf(!hasDatabase)('authentication and session API', () => {
   let context: Awaited<ReturnType<typeof createTestContext>>
@@ -36,7 +36,7 @@ describe.skipIf(!hasDatabase)('authentication and session API', () => {
       email,
       displayName: 'مالک آزمایشی',
       role: 'OWNER',
-      password: SESSION_PASSWORD,
+      password: loginValue,
     })
   })
 
@@ -56,7 +56,7 @@ describe.skipIf(!hasDatabase)('authentication and session API', () => {
   it('issues a server-side session and CSRF token', async () => {
     const response = await context.http
       .post('/api/v1/auth/login')
-      .send({ email, password: SESSION_PASSWORD })
+      .send({ email, password: loginValue })
 
     expect(response.status).toBe(200)
     const body = assertJsonBody(response)

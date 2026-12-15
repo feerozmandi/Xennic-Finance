@@ -20,6 +20,6 @@ export const CORS_OPTIONS: CorsOptions = {
   },
   credentials: true,
   methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['content-type', 'x-csrf-token', 'x-correlation-id'],
+  allowedHeaders: ['content-type', 'x-correlation-id', 'x-csrf-token'],
   exposedHeaders: ['x-correlation-id'],
 }

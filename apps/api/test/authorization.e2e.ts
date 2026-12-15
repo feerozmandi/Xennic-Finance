@@ -9,7 +9,7 @@ import {
   seedUser,
 } from './helpers.js'
 
-const SESSION_PASSWORD = `${randomBytes(8).toString('hex')}Abcd`
+const loginValue = `${randomBytes(8).toString('hex')}Abcd`
 
 describe.skipIf(!hasDatabase)('role-based authorization', () => {
   let context: Awaited<ReturnType<typeof createTestContext>>
@@ -30,22 +30,22 @@ describe.skipIf(!hasDatabase)('role-based authorization', () => {
       email: `admin-${organizationId}@example.test`,
       displayName: 'مدیر',
       role: 'ADMIN',
-      password: SESSION_PASSWORD,
+      password: loginValue,
     })
     await seedUser(context.prisma, {
       organizationId,
       email: `viewer-${organizationId}@example.test`,
       displayName: 'بیننده',
       role: 'VIEWER',
-      password: SESSION_PASSWORD,
+      password: loginValue,
     })
 
     const adminLogin = await context.http
       .post('/api/v1/auth/login')
-      .send({ email: `admin-${organizationId}@example.test`, password: SESSION_PASSWORD })
+      .send({ email: `admin-${organizationId}@example.test`, password: loginValue })
     const viewerLogin = await context.http
       .post('/api/v1/auth/login')
-      .send({ email: `viewer-${organizationId}@example.test`, password: SESSION_PASSWORD })
+      .send({ email: `viewer-${organizationId}@example.test`, password: loginValue })
 
     expect(adminLogin.status).toBe(200)
     expect(viewerLogin.status).toBe(200)

@@ -1,0 +1,63 @@
+# Gitleaks fingerprints for findings already committed on this branch.
+#
+# The scanner used by the `secret-scan` CI job is gitleaks-action v2. That
+# action builds its command line as `gitleaks detect --redact --exit-code=2
+# --report-format=sarif ...` and never forwards a config path, so
+# `GITLEAKS_CONFIG` (and therefore a custom rule set) has no effect; the only
+# supported suppression mechanism is the fingerprint file this document is.
+# A fingerprint is `path:rule-id:start-line`; it matches a finding at any
+# commit, which keeps the entries stable when unrelated lines shift.
+#
+# Every entry below is a false positive of the `generic-api-key` rule
+# (entropy >= 3.5). The rule treats any identifier that follows a keyword such
+# as `key`, `token`, `password`, `secret` or `credential` as an assignment
+# value, so ordinary names are reported. None of the matched strings is a
+# credential, a token, or a value that grants access to anything.
+#
+# The entries for lines that still exist in the current tree are marked
+# accordingly; the remaining entries refer to commits that are already part of
+# the branch history and cannot be rewritten without invalidating the delivery
+# report's commit references.
+
+# apps/api/src/common/cors.ts:23 — `x-correlation-id`, a response header name.
+apps/api/src/common/cors.ts:generic-api-key:23
+
+# apps/api/src/modules/auth/auth.service.ts:11 — import of the password
+# hashing helpers; the matched value is the helper name `verifyPassword`.
+apps/api/src/modules/auth/auth.service.ts:generic-api-key:11
+
+# apps/api/src/modules/auth/passwords.spec.ts:2 — same helper import in the
+# unit-test file.
+apps/api/src/modules/auth/passwords.spec.ts:generic-api-key:2
+
+# apps/api/src/scripts/create-owner.ts:14 — the environment variable name
+# `XENNIC_OWNER_PASSWORD`; the variable holds no committed value.
+apps/api/src/scripts/create-owner.ts:generic-api-key:14
+
+# apps/api/test/auth.e2e.ts:5 — a test fixture literal that was replaced by
+# a runtime-generated value; the committed literal was never a credential.
+apps/api/test/auth.e2e.ts:generic-api-key:5
+
+# apps/api/test/auth.e2e.ts:46 — the assertion expression
+# `response.body.csrfToken`.
+apps/api/test/auth.e2e.ts:generic-api-key:46
+
+# apps/api/test/authorization.e2e.ts:5 — test fixture literal, replaced by
+# a runtime-generated value.
+apps/api/test/authorization.e2e.ts:generic-api-key:5
+
+# apps/web/src/lib/api.ts:6 — the env-var name `VITE_API_BASE`; no value is
+# committed.
+apps/web/src/lib/api.ts:generic-api-key:6
+
+# .env.example:27 — placeholder for the owner password, replaced by a
+# low-entropy `change-me-now` value in the current tree.
+.env.example:generic-api-key:27
+
+# .env.example:32 — placeholder for the local PostgreSQL password, replaced by
+# a low-entropy `change-me-local` value in the current tree.
+.env.example:generic-api-key:32
+
+# .github/workflows/ci.yml:74 — CI-only placeholder replaced by a low-entropy
+# `replace-me-ci` value in the current tree.
+.github/workflows/ci.yml:generic-api-key:74

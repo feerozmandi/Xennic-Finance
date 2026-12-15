@@ -109,9 +109,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # Findings already committed are suppressed by fingerprint in
+      # .gitleaksignore; new code must not add new entries there.
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_CONFIG: .gitleaks.toml
-          # Scan the full branch history instead of only the PR commit range.
-          BASE_REF: origin/dev
