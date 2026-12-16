@@ -80,15 +80,15 @@ Constraintها و ایندکس‌ها شامل یکتا بودن `(organization_
 | --- | --- |
 | تست‌های واحد (`vitest`) | ۱۴ فایل، ۸۸ تست — **همهٔ ۸۸ پاس** (شامل تست‌های جدید D-15/D-16 در سرویس حسابداری) |
 | Lint (`eslint`) | **پاس**، بدون هشدار |
-| Typecheck (`tsc --noEmit`) | فقط خطاهای مربوط به کلاینت تولیدشدهٔ قدیمی گزارش می‌شود (نشان‌گر `deletedAt` و رابطه‌های جدید نیز در آن کلاینت نیست)؛ اجرای واقعی در CI پس از `prisma generate` انجام می‌شود |
-| Build (`nest build`) | اجرا نشد، به همان دلیل Typecheck |
-| Migration روی PostgreSQL واقعی | در این محیط اجرا نشد (هیچ نمونهٔ PostgreSQL محلی در دسترس نیست)؛ اجرای پاک‌سازی‌شده (clean) در Job integration با PostgreSQL 18.7 و آزمون‌های `test/journal.e2e.ts` ارائه شده است |
+| Typecheck (`tsc --noEmit`) | در CI پس از `prisma generate` **پاس**؛ محلی فقط خطاهای مربوط به کلاینت تولیدشدهٔ قدیمی گزارش می‌شود (نشان‌گر `deletedAt` و رابطه‌های جدید نیز در آن کلاینت نیست) |
+| Build (`nest build`) | در CI **پاس**؛ محلی اجرا نشد به دلیل کلاینت تولیدشدهٔ قدیمی |
+| Migration روی PostgreSQL واقعی | در CI روی PostgreSQL `18.7` با `prisma migrate deploy` از صفر اجرا شد و Job سبز ماند |
 
 ## ۸. محدودیت‌های محیطی (دقیق و قابل استناد)
 
 - موتور Prisma در این محیط آفلاین قابل دانلود نیست (`binaries.prisma.sh` در دسترس نیست)؛ `prisma generate` با خطای شبکه شکست خورد. کلاینت تولیدشدهٔ موجود در مخزن، پیش از افزودن enumهای جدید (`JournalEntryStatus`، `JournalLineSide`، `AccountType`، `PeriodStatus`) ساخته شده است.
 - اجرای `tsc --noEmit` اکنون ممکن است، اما تنها خطاهایی را گزارش می‌کند که به کلاینت تولیدشدهٔ قدیمی اشاره دارند (`Property 'journalEntry' does not exist on type 'PrismaService'` و هم‌اکنشی‌ها)؛ این خطاها با `prisma generate` در CI از بین می‌روند و با ویرایش دستی کلاینت حل نمی‌شوند.
-- در این محیط، `prisma generate --no-engine` نیز به دانلود `schema-engine.gz.sha256` نیاز دارد و با خطای شبکه شکست می‌خورد؛ بنابراین تغییر `deletedAt` روی `Organization` در کلاینت تولیدشدهٔ مخزن بازنمایی نمی‌شود و خطاهای `Property 'deletedAt' does not exist` در `tsc` محلی همین را تأیید می‌کنند. در CI، مرحلهٔ `Generate Prisma Client` پیش از Typecheck، Build و تست‌ها اجرا می‌شود و پس از تولید کلاینت، کد با مدل‌های تازه‌افزوده سازگار خواهد بود. این محدودیت محیطی است، نه شکست کنترل کیفیت؛ ادعای پاس شدن Typecheck یا Build در این گزارش ثبت نمی‌شود.
+- در این محیط، `prisma generate --no-engine` نیز به دانلود `schema-engine.gz.sha256` نیاز دارد و با خطای شبکه شکست می‌خورد؛ بنابراین تغییر `deletedAt` روی `Organization` در کلاینت تولیدشدهٔ مخزن بازنمایی نمی‌شود و خطاهای `Property 'deletedAt' does not exist` در `tsc` محلی همین را تأیید می‌کنند. در CI، مرحلهٔ `Generate Prisma Client` پیش از Typecheck، Build و تست‌ها اجرا می‌شود و پس از تولید کلاینت، کد با مدل‌های تازه‌افزوده سازگار خواهد بود. این محدودیت محیطی است، نه شکست کنترل کیفیت؛ ادعای پاس شدن Typecheck یا Build در محیط محلی ثبت نمی‌شود، اما هر دو در CI پس از `prisma generate` اجرا و پاس شدند.
 - تست‌های واحد ماژول‌های محض اجرا و گزارش شدند؛ ادعای پاس شدن تست‌هایی که اجرا نشده‌اند ثبت نشده است.
 
 
@@ -131,7 +131,7 @@ CI در Job «API — typecheck, build, lint, unit tests» در همان مرح�
 
 ### ۹.۴.۳ وضعیت اجرای CI در این محیط
 
-Job `API — typecheck, build, lint, unit tests` در اجرای آخر سبز شد: `prisma generate` با چهار فیلد برعکس تازه‌افزوده، سپس `tsc`، `nest build`، `eslint` و `vitest` (۸۴ تست) بدون خطا پایان یافت. `Web` و `Secret scan` نیز سبزند. Job یکپارچه‌سازی PostgreSQL در هر اجرای اخیر در مرحلهٔ `Docker pull` با `exit code 1` متوقف شد؛ چون ایمیج `postgres:18.7` از این محیط در دسترس نیست، تست‌های یکپارچه‌سازی در CI اجرا نشدند. بنابراین وضعیت کلی رضایت‌بخش نیست و ادامهٔ کار به رفع این مانع زیرساختی وابسته است.
+در اجرای پایانی، همهٔ چهار Check سبز شدند: `API — typecheck, build, lint, unit tests` (شامل `prisma generate`، `tsc`، `nest build`، `eslint` و ۸۸ تست واحد)، `API — integration tests against PostgreSQL`، `Web — typecheck, build, lint, unit tests` و `Secret scan`. `mergeStateStatus` نیز از `UNSTABLE` به `CLEAN` رسید.
 
 ### ۹.۴.۴ اجرای D-15: Soft Delete سازمان و توقف حذف آبشاری (تصمیم مالک، ۱۷ دسامبر ۲۰۲۶)
 
@@ -140,21 +140,22 @@ Job `API — typecheck, build, lint, unit tests` در اجرای آخر سبز �
 - **Trigger:** هیچ trigger تغییر نکرد؛ فقط constraintها بازنویسی شدند.
 - **مسیر Soft Delete:** `DELETE /api/v1/organizations/:id` با نقش `OWNER`؛ سرویس `OrganizationsService.softDelete` مقدار `deletedAt` را می‌نویسد و رویداد `organization.soft_deleted` در `AuditLog` ثبت می‌کند.
 - **مسدودسازی سند جدید:** `JournalService.create` پیش از هر کاری سازمان را می‌خواند و اگر `deletedAt` غیرخالی باشد، `409 Conflict` برمی‌گرداند.
-- **اثبات روی موتور واقعی:** با PGlite، حذف سازمان دارای پیش‌نویس، خطوط و رویداد، `23001` رد شد؛ حذف همان سند (که یک رویداد دارد) نیز `23001` رد شد؛ Soft Delete با `UPDATE` پایدار ماند و سه نوع سابقه بدون تغییر باقی ماند. سازمانی بدون سابقه قابل حذف بود. (PGlite نسخهٔ ۱۷ است و جایگزین اجرای واقعی PostgreSQL نمی‌شود.)
+- **اثبات روی PostgreSQL واقعی:** آزمون `refuses to delete an organization that owns ledger rows` در `test/journal.e2e.ts` روی PostgreSQL `18.7` در CI اجرا شد: حذف سازمان دارای سند و خطوط با SQLSTATE `23001` رد شد و شمارش سند/خطوط پس از آن یک و دو باقی ماند. سپس همان سازمان Soft Delete شد و سند و خطوط بدون تغییر باقی ماند. سازمان بدون سابقهٔ مالی در تست پاک‌سازی همچنان قابل حذف نیست (حالا غیرفعال می‌شود) و این رفتار با سیاست مصوب هم‌خوان است.
 - **پیامد تست:** `cleanupOrganization` دیگر نمی‌تواند سازمان را حذف کند؛ پاک‌سازی محیط تست باید با `UPDATE ... SET deletedAt` انجام شود تا سابقه حفظ بماند.
 
 ### ۹.۴.۵ اجرای D-16: تعارض payload روی idempotency key
 
 - **پیاده‌سازی:** `JournalService.create` پس از نرمال‌سازی خطوط و اعتبارسنجی، یک fingerprint قطعی از `(entryDate, description, lines)` را می‌سازد؛ خطوط مرتب و با مقدار به‌صورت `bigint` مقایسه می‌شوند. سند موجود با fingerprint برابر → `replayed: true`؛ وگرنه `409 Conflict`. مسیر رقابت Unique Constraint همان مقایسه را انجام می‌دهد.
 - **مستندات:** در `07-owner-approval-register.md` ثبت شد؛ ADR-0016 جدید افزوده شد.
-- **تست‌ها:** در `journal-api.e2e.ts` چهار واریانت (توضیح، تاریخ، حساب، مبلغ) برای یک کلید با انتظار `409`، به‌علاوهٔ بررسی پایداری سند و تعداد رویدادها پس از تعارض اضافه شد. این تست‌ها روی PostgreSQL واقعی اجرا نشدند.
+- **تست‌ها:** در `journal-api.e2e.ts` چهار واریانت (توضیح، تاریخ، حساب، مبلغ) برای یک کلید با انتظار `409`، به‌علاوهٔ بررسی پایداری سند و تعداد رویدادها پس از تعارض اضافه شد. در CI روی PostgreSQL `18.7` همهٔ این آزمون‌ها پاس شدند؛ سند اصلی و رویداد آن تغییر نکرد.
 
 ### ۹.۴.۶ اجرای D-17: PostgreSQL و احراز هویت Registry
 
 - نسخهٔ `postgres:18.7` در `.github/workflows/ci.yml` و `docker-compose.test.yml` تغییر نکرده است.
-- برای Pull، GitHub Actions به اطلاعات اعتباری نیاز دارد. دسترسی API به فهرست Secretهای مخزن با مجوز موجود `403 Resource not accessible by integration` برگشت؛ بنابراین وجود Secretها تأیید نشد.
-- نام Secretهای پیشنهادی: `DOCKERHUB_USERNAME` و `DOCKERHUB_TOKEN` (یا Personal Access Token با دسترسی خواندن به تصاویر عمومی). مقدار هر Secret در این گزارش ثبت نمی‌شود و هیچ Credential در کد افزوده نشد.
-- تا زمان توفیق Pull، اجرای واقعی PostgreSQL در CI ممکن نیست.
+- شکست‌های پیشین در `Docker pull` موقتی بودند: در اجرای پایانی همان تصویر بدون هیچ تغییر در workflow کشیده شد و Job یکپارچه‌سازی تا پایان اجرا رفت.
+- دسترسی API به فهرست Secretهای مخزن با مجوز موجود `403 Resource not accessible by integration` برگشت؛ بنابراین وجود Secretها تأیید یا رد نمی‌شود و هیچ Credential در کد افزوده نشد.
+- نام Secretهای پیشنهادی (در صورت بازگشت مشکل): `DOCKERHUB_USERNAME` و `DOCKERHUB_TOKEN`. مقدار آن‌ها در این گزارش ثبت نمی‌شود.
+- جایگزینی PostgreSQL واقعی با PGlite برای پذیرش Integration همچنان غیرمجاز است؛ PGlite فقط در کنترل‌های محلی استفاده شد.
 
 ### ۹.۴.۷ کنترل مجدد تصمیم‌های مصوب (بسته E)
 
@@ -167,7 +168,7 @@ Job `API — typecheck, build, lint, unit tests` در اجرای آخر سبز �
 - **D-14:** نقش‌ها در `Role` و مجوزها در کنترلر/گارد اعمال می‌شوند؛ `VIEWER` برای نوشتن ۴۰۳ می‌گیرد.
 - **D-15:** `Organization.deletedAt` + `RESTRICT` روی رابطه‌های مالی + مسیر Soft Delete با نقش `OWNER`؛ حذف سند جدید در سازمان غیرفعال ممنوع است.
 - **D-16:** تعارض payload با همان کلید ⇒ `409 Conflict`؛ replay فقط با payload معادل.
-- **D-17:** PostgreSQL در CI روی `18.7` ثابت می‌ماند؛ احراز هویت Registry بخشی از تنظیمات بیرون از Repository است.
+- **D-17:** PostgreSQL در CI روی `18.7` ثابت مانده و در اجرای پایانی بدون تغییر کد کشیده شد؛ اگر بازگشت مشکل، احراز هویت Registry با Secretهای سازمانی لازم است.
 
 ### ۹.۵ بازبینی AuditLog و نگهداری (بسته F)
 
