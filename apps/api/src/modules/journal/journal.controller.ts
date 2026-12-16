@@ -90,7 +90,7 @@ export class JournalController {
   }
 
   /** Turns domain validation failures into a 400 instead of a generic 500. */
-  private guardPayload(operation: Promise<unknown>): Promise<unknown> {
+  private guardPayload<T>(operation: Promise<T>): Promise<T> {
     return operation.catch((error: unknown) => {
       if (error instanceof JournalEntryValidationError) {
         throw new BadRequestException(error.message)

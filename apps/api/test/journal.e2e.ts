@@ -145,40 +145,42 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     expect(stored?.version).toBe(2)
   })
 
-  it('diagnoses create and the posted-entry trigger', async () => {
-    const { JournalService } = await import('../src/modules/journal/journal.service.js')
-    const service = new JournalService(context.prisma, { record: async () => undefined } as never)
+  it('diagnoses journalEntry updates and the posted-entry trigger', async () => {
+    const entryId = await createEntry(organizationId, `diag-update-${randomUUID()}`)
+    await createBalancedPair(organizationId, entryId, accountId)
+
     try {
-      await service.create(
-        { id: randomUUID(), organizationId, role: 'ACCOUNTANT' },
-        {
-          entryDate: '2026-03-15',
-          description: 'پروب',
-          idempotencyKey: `diag-${randomUUID()}`,
-          lines: [
-            { accountId, side: 'DEBIT', amountMinor: '12.5' },
-            { accountId, side: 'CREDIT', amountMinor: '12.5' },
-          ],
-        },
-      )
+      await context.prisma.journalEntry.update({ where: { id: entryId }, data: { description: 'از پریسا' } })
     } catch (error) {
-      const candidate = error as { code?: string; meta?: unknown; message?: string }
-      throw new Error(`service create failed: code=${candidate.code} meta=${JSON.stringify(candidate.meta ?? null)} message=${candidate.message}`)
+      throw new Error(`prisma update failed: ${(error as { code?: string }).code} ${errorMessage(error)}`)
+    }
+    const viaPrisma = await context.prisma.journalEntry.findUnique({ where: { id: entryId } })
+    const viaRaw = await context.prisma.$queryRawUnsafe<Array<{ description: string | null }>>(
+      'SELECT "description" FROM "JournalEntry" WHERE "id" = $1',
+      entryId,
+    )
+    if (viaPrisma?.description !== 'از پریسا' || viaRaw[0]?.description !== 'از پریسا') {
+      throw new Error(`update did not persist: prisma=${viaPrisma?.description} raw=${viaRaw[0]?.description}`)
     }
 
-    const entryId = await createEntry(organizationId, `diag-posted-${randomUUID()}`)
-    await createBalancedPair(organizationId, entryId, accountId)
-    await context.prisma.journalEntry.update({ where: { id: entryId }, data: { status: 'POSTED' } })
-    const stored = await context.prisma.journalEntry.findUnique({ where: { id: entryId } })
-    if (stored?.status !== 'POSTED') throw new Error(`status did not persist: ${stored?.status}`)
+    await context.prisma.$executeRawUnsafe(
+      'UPDATE "JournalEntry" SET "status" = \'POSTED\' WHERE "id" = $1',
+      entryId,
+    )
+    const posted = await context.prisma.$queryRawUnsafe<Array<{ status: string }>>(
+      'SELECT "status" FROM "JournalEntry" WHERE "id" = $1',
+      entryId,
+    )
+    if (posted[0]?.status !== 'POSTED') throw new Error(`status did not persist: ${posted[0]?.status}`)
+
     try {
       await context.prisma.$executeRawUnsafe(
         'UPDATE "JournalEntry" SET "description" = $1 WHERE "id" = $2',
-        'تغییر',
+        'دوم',
         entryId,
       )
     } catch (error) {
-      throw new Error(`raw update of posted entry rejected with ${sqlState(error)}`)
+      throw new Error(`raw update of POSTED entry rejected with ${sqlState(error)}`)
     }
     throw new Error('raw update of a POSTED entry was not rejected')
   })
