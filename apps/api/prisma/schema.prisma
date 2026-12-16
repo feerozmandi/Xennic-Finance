@@ -75,3 +75,123 @@ model AuditLog {
   @@index([organizationId, createdAt])
   @@index([actorUserId])
 }
+
+enum JournalEntryStatus {
+  DRAFT
+  POSTED
+  VOID
+}
+
+enum JournalLineSide {
+  DEBIT
+  CREDIT
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+enum PeriodStatus {
+  OPEN
+  CLOSED
+}
+
+model Account {
+  id             String   @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  code           String
+  name           String
+  type           AccountType
+  normalBalance  JournalLineSide
+  parentId       String?
+  parent         Account? @relation("AccountChildren", fields: [parentId], references: [id], onDelete: SetNull)
+  children       Account[] @relation("AccountChildren")
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  lines JournalLine[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, isActive])
+  @@index([organizationId, type])
+}
+
+model JournalEntry {
+  id               String             @id @default(uuid())
+  organizationId   String
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  status           JournalEntryStatus @default(DRAFT)
+  entryDate        DateTime
+  description      String?
+  idempotencyKey   String
+  version          Int                @default(1)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  deletedAt        DateTime?
+  reversalOfEntryId String?
+  reversalOf       JournalEntry?      @relation("JournalReversal", fields: [reversalOfEntryId], references: [id], onDelete: SetNull)
+  reversals        JournalEntry[]     @relation("JournalReversal")
+
+  lines  JournalLine[]
+  events JournalEntryEvent[]
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, status])
+  @@index([organizationId, entryDate])
+}
+
+model JournalLine {
+  id             String   @id @default(uuid())
+  organizationId String
+  entryId        String
+  entry          JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        Account     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  side           JournalLineSide
+  amountMinor    Decimal     @db.Decimal(24,0)
+  memo           String?
+  createdAt      DateTime   @default(now())
+
+  @@index([entryId])
+  @@index([organizationId, accountId])
+}
+
+model AccountingPeriod {
+  id             String   @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  fiscalYear     Int
+  number         Int
+  startDate      DateTime
+  endDate        DateTime
+  status         PeriodStatus @default(OPEN)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, fiscalYear, number])
+  @@index([organizationId, startDate, endDate])
+}
+
+model JournalEntryEvent {
+  id             String   @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  entryId        String
+  entry          JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  eventType      String
+  actorUserId    String?
+  occurredAt     DateTime @default(now())
+  beforeState    Json?
+  afterState     Json?
+  reason         String?
+  correlationId  String?
+
+  @@index([entryId, occurredAt])
+  @@index([organizationId, occurredAt])
+}
