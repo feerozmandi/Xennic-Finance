@@ -145,6 +145,44 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     expect(stored?.version).toBe(2)
   })
 
+  it('diagnoses create and the posted-entry trigger', async () => {
+    const { JournalService } = await import('../src/modules/journal/journal.service.js')
+    const service = new JournalService(context.prisma, { record: async () => undefined } as never)
+    try {
+      await service.create(
+        { id: randomUUID(), organizationId, role: 'ACCOUNTANT' },
+        {
+          entryDate: '2026-03-15',
+          description: 'پروب',
+          idempotencyKey: `diag-${randomUUID()}`,
+          lines: [
+            { accountId, side: 'DEBIT', amountMinor: '12.5' },
+            { accountId, side: 'CREDIT', amountMinor: '12.5' },
+          ],
+        },
+      )
+    } catch (error) {
+      const candidate = error as { code?: string; meta?: unknown; message?: string }
+      throw new Error(`service create failed: code=${candidate.code} meta=${JSON.stringify(candidate.meta ?? null)} message=${candidate.message}`)
+    }
+
+    const entryId = await createEntry(organizationId, `diag-posted-${randomUUID()}`)
+    await createBalancedPair(organizationId, entryId, accountId)
+    await context.prisma.journalEntry.update({ where: { id: entryId }, data: { status: 'POSTED' } })
+    const stored = await context.prisma.journalEntry.findUnique({ where: { id: entryId } })
+    if (stored?.status !== 'POSTED') throw new Error(`status did not persist: ${stored?.status}`)
+    try {
+      await context.prisma.$executeRawUnsafe(
+        'UPDATE "JournalEntry" SET "description" = $1 WHERE "id" = $2',
+        'تغییر',
+        entryId,
+      )
+    } catch (error) {
+      throw new Error(`raw update of posted entry rejected with ${sqlState(error)}`)
+    }
+    throw new Error('raw update of a POSTED entry was not rejected')
+  })
+
   it('accepts a balanced line set that belongs to the same organization', async () => {
     const entryId = await createEntry(organizationId, `balanced-${randomUUID()}`)
     await createBalancedPair(organizationId, entryId, accountId)

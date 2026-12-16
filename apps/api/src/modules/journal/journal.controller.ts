@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common'
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common'
 import { Request } from 'express'
 import { Role } from '../../db/prisma.js'
 import { Roles } from '../../common/decorators/roles.decorator.js'
@@ -10,6 +22,7 @@ import {
   UpdateJournalEntryDto,
   VersionedActionDto,
 } from './journal.dto.js'
+import { JournalEntryValidationError } from '../../accounting/journal.js'
 import { JournalService } from './journal.service.js'
 import type { AuthenticatedUser } from '../../common/guards/roles.guard.js'
 
@@ -24,7 +37,7 @@ export class JournalController {
     @Req() request: Request,
     @Body(validationPipe) dto: CreateJournalEntryDto,
   ): Promise<{ entry: unknown; replayed: boolean }> {
-    return this.journal.create(this.currentUser(request), dto)
+    return this.guardPayload(this.journal.create(this.currentUser(request), dto))
   }
 
   @Get()
@@ -53,7 +66,7 @@ export class JournalController {
     @Param('id') id: string,
     @Body(validationPipe) dto: UpdateJournalEntryDto,
   ): Promise<unknown> {
-    return this.journal.update(this.currentUser(request), id, dto)
+    return this.guardPayload(this.journal.update(this.currentUser(request), id, dto))
   }
 
   @Delete(':id')
@@ -74,6 +87,16 @@ export class JournalController {
     @Body(validationPipe) dto: VersionedActionDto,
   ): Promise<unknown> {
     return this.journal.restore(this.currentUser(request), id, dto)
+  }
+
+  /** Turns domain validation failures into a 400 instead of a generic 500. */
+  private guardPayload(operation: Promise<unknown>): Promise<unknown> {
+    return operation.catch((error: unknown) => {
+      if (error instanceof JournalEntryValidationError) {
+        throw new BadRequestException(error.message)
+      }
+      throw error
+    })
   }
 
   private currentUser(request: Request): AuthenticatedUser {
