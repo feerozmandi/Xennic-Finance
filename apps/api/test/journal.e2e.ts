@@ -127,19 +127,23 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     await context.app.close()
   })
 
-  it('reports the JournalLine columns present in the database', async () => {
-    const columns = await context.prisma.$queryRaw<Array<{ column_name: string }>>`
-      SELECT column_name FROM information_schema.columns
-      WHERE table_schema = 'public' AND table_name = 'JournalLine'
-      ORDER BY ordinal_position
-    `
-    const tables = await context.prisma.$queryRaw<Array<{ table_name: string }>>`
-      SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'
-    `
-    expect({
-      journalLineColumns: columns.map((row) => row.column_name),
-      tables: tables.map((row) => row.table_name),
-    }).toEqual({ journalLineColumns: [], tables: [] })
+  it('reports the raw SQLSTATE of a cross-organization line insert', async () => {
+    const otherOrganizationId = randomUUID()
+    await context.prisma.organization.create({
+      data: { id: otherOrganizationId, name: 'دیگر', legalName: 'دیگر' },
+    })
+    const entryId = await createEntry(organizationId, `probe-${randomUUID()}`)
+    try {
+      await context.prisma.$executeRaw`
+        INSERT INTO "JournalLine" ("id", "organizationId", "entryId", "accountId", "side", "amountMinor")
+        VALUES (gen_random_uuid(), ${otherOrganizationId}, ${entryId}, ${accountId}, 'DEBIT', 125)
+      `
+    } catch (error) {
+      const code = (error as { code?: string }).code
+      const message = (error as { message?: string }).message
+      throw new Error(`raw insert rejected: code=${code} message=${message}`)
+    }
+    throw new Error('raw insert was not rejected')
   })
 
   it('accepts a balanced line set that belongs to the same organization', async () => {
