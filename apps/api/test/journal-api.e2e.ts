@@ -26,6 +26,8 @@ describe.skipIf(!hasDatabase)('journal API', () => {
   let createBody: (idempotencyKey: string, credit?: string) => Record<string, unknown>
 
   const api = (path: string) => `/api/v1/journal${path}`
+  const entryCountForKey = (key: string) =>
+    context.prisma.journalEntry.count({ where: { organizationId, idempotencyKey: key } })
 
   beforeAll(async () => {
     context = await createTestContext()
@@ -136,7 +138,7 @@ describe.skipIf(!hasDatabase)('journal API', () => {
     expect(second.status).toBe(201)
     expect(assertJsonBody(second).replayed).toBe(true)
     expect(assertJsonBody(second).entry.id).toBe(assertJsonBody(first).entry.id)
-    expect(await context.prisma.journalEntry.count({ where: { organizationId } })).toBe(1)
+    expect(await entryCountForKey(key)).toBe(1)
   })
 
   it('isolates entries across organizations', async () => {
@@ -213,7 +215,7 @@ describe.skipIf(!hasDatabase)('journal API', () => {
     const secondBody = assertJsonBody(second)
     expect(firstBody.entry.id).toBe(secondBody.entry.id)
     expect([firstBody.replayed, secondBody.replayed].filter(Boolean)).toHaveLength(1)
-    expect(await context.prisma.journalEntry.count({ where: { organizationId } })).toBe(1)
+    expect(await entryCountForKey(key)).toBe(1)
 
     const events = await context.prisma.journalEntryEvent.count({ where: { entryId: firstBody.entry.id } })
     expect(events).toBe(1)
@@ -253,7 +255,7 @@ describe.skipIf(!hasDatabase)('journal API', () => {
 
     const stored = await context.prisma.journalEntry.findUnique({ where: { id: firstBody.entry.id } })
     expect(stored?.description).toBe('انفرادی')
-    expect(await context.prisma.journalEntry.count({ where: { organizationId } })).toBe(1)
+    expect(await entryCountForKey(key)).toBe(1)
     expect(await context.prisma.journalEntryEvent.count({ where: { entryId: firstBody.entry.id } })).toBe(1)
   })
 
@@ -272,7 +274,7 @@ describe.skipIf(!hasDatabase)('journal API', () => {
 
     expect(first.status).toBe(201)
     expect(second.status).toBe(400)
-    expect(await context.prisma.journalEntry.count({ where: { organizationId } })).toBe(1)
+    expect(await entryCountForKey(key)).toBe(1)
   })
 
   it('rejects an unbalanced payload', async () => {
@@ -294,11 +296,12 @@ describe.skipIf(!hasDatabase)('journal API', () => {
   })
 
   it('deactivates an organization without removing its history', async () => {
+    const key = `retained-${randomUUID()}`
     const created = await context.http
       .post(api(''))
       .set('Cookie', cookie)
       .set('x-csrf-token', csrfToken)
-      .send(createBody(`retained-${randomUUID()}`))
+      .send(createBody(key))
     const entryId = String(assertJsonBody(created).entry.id)
 
     const deactivated = await context.http
@@ -317,7 +320,7 @@ describe.skipIf(!hasDatabase)('journal API', () => {
 
     const history = await context.http.get(api(`/${entryId}`)).set('Cookie', cookie)
     expect(history.status).toBe(200)
-    expect(await context.prisma.journalEntry.count({ where: { organizationId } })).toBe(1)
+    expect(await entryCountForKey(key)).toBe(1)
   })
 
   it('requires the CSRF header for state-changing requests', async () => {
