@@ -127,6 +127,21 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     await context.app.close()
   })
 
+  it('reports the JournalLine columns present in the database', async () => {
+    const columns = await context.prisma.$queryRaw<Array<{ column_name: string }>>`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'JournalLine'
+      ORDER BY ordinal_position
+    `
+    const tables = await context.prisma.$queryRaw<Array<{ table_name: string }>>`
+      SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'
+    `
+    expect({
+      journalLineColumns: columns.map((row) => row.column_name),
+      tables: tables.map((row) => row.table_name),
+    }).toEqual({ journalLineColumns: [], tables: [] })
+  })
+
   it('accepts a balanced line set that belongs to the same organization', async () => {
     const entryId = await createEntry(organizationId, `balanced-${randomUUID()}`)
     await createBalancedPair(organizationId, entryId, accountId)
