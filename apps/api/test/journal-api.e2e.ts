@@ -1,0 +1,183 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import {
+  assertJsonBody,
+  cleanupOrganization,
+  cookieHeader,
+  createTestContext,
+  hasDatabase,
+  seedUser,
+} from './helpers.js'
+
+const loginValue = `${randomBytes(8).toString('hex')}Abcd`
+
+const createBody = (idempotencyKey: string, credit = '12.5') => ({
+  entryDate: '2026-03-15',
+  description: 'انفرادی',
+  idempotencyKey,
+  lines: [
+    { accountId: 'debit-account', side: 'DEBIT', amountMinor: '12.5' },
+    { accountId: 'credit-account', side: 'CREDIT', amountMinor: credit },
+  ],
+})
+
+describe.skipIf(!hasDatabase)('journal API', () => {
+  let context: Awaited<ReturnType<typeof createTestContext>>
+  let organizationId: string
+  let otherOrganizationId: string
+  let cookie: string
+  let csrfToken: string
+  let otherCookie: string
+  let otherCsrfToken: string
+
+  const api = (path: string) => `/api/v1/journal${path}`
+
+  beforeAll(async () => {
+    context = await createTestContext()
+    organizationId = randomUUID()
+    await context.prisma.organization.create({
+      data: { id: organizationId, name: 'آزمایشی', legalName: 'آزمایشی' },
+    })
+    for (const [code, name, type, normalBalance] of [
+      ['1000', 'صندوق', 'ASSET', 'DEBIT'],
+      ['4000', 'درآمد', 'REVENUE', 'CREDIT'],
+    ] as const) {
+      await context.prisma.account.create({
+        data: {
+          id: code === '1000' ? 'debit-account' : 'credit-account',
+          organizationId,
+          code,
+          name,
+          type,
+          normalBalance,
+        },
+      })
+    }
+    await seedUser(context.prisma, {
+      organizationId,
+      email: `accountant-${organizationId}@example.test`,
+      displayName: 'حسابدار',
+      role: 'ACCOUNTANT',
+      password: loginValue,
+    })
+
+    const login = await context.http
+      .post('/api/v1/auth/login')
+      .send({ email: `accountant-${organizationId}@example.test`, password: loginValue })
+    expect(login.status).toBe(200)
+    cookie = cookieHeader(login.headers)
+    csrfToken = String(assertJsonBody(login).csrfToken)
+
+    otherOrganizationId = randomUUID()
+    await context.prisma.organization.create({
+      data: { id: otherOrganizationId, name: 'دیگر', legalName: 'دیگر' },
+    })
+    await seedUser(context.prisma, {
+      organizationId: otherOrganizationId,
+      email: `viewer-${otherOrganizationId}@example.test`,
+      displayName: 'بیننده',
+      role: 'VIEWER',
+      password: loginValue,
+    })
+    const otherLogin = await context.http
+      .post('/api/v1/auth/login')
+      .send({ email: `viewer-${otherOrganizationId}@example.test`, password: loginValue })
+    otherCookie = cookieHeader(otherLogin.headers)
+    otherCsrfToken = String(assertJsonBody(otherLogin).csrfToken)
+  })
+
+  afterAll(async () => {
+    await cleanupOrganization(organizationId)
+    await cleanupOrganization(otherOrganizationId)
+    await context.app.close()
+  })
+
+  it('creates a draft with a date-only payload', async () => {
+    const response = await context.http
+      .post(api(''))
+      .set('Cookie', cookie)
+      .set('x-csrf-token', csrfToken)
+      .send(createBody(`created-${randomUUID()}`))
+    expect(response.status).toBe(201)
+    const body = assertJsonBody(response)
+    expect(body.replayed).toBe(false)
+    expect(body.entry.entryDate).toBe('2026-03-15T00:00:00.000Z')
+    expect(body.entry.status).toBe('DRAFT')
+    expect(body.entry.lines).toHaveLength(2)
+  })
+
+  it('replays the same idempotency key instead of duplicating the entry', async () => {
+    const key = `replay-${randomUUID()}`
+    const first = await context.http
+      .post(api(''))
+      .set('Cookie', cookie)
+      .set('x-csrf-token', csrfToken)
+      .send(createBody(key))
+    const second = await context.http
+      .post(api(''))
+      .set('Cookie', cookie)
+      .set('x-csrf-token', csrfToken)
+      .send(createBody(key))
+    expect(first.status).toBe(201)
+    expect(second.status).toBe(201)
+    expect(assertJsonBody(second).replayed).toBe(true)
+    expect(assertJsonBody(second).entry.id).toBe(assertJsonBody(first).entry.id)
+    expect(await context.prisma.journalEntry.count({ where: { organizationId } })).toBe(1)
+  })
+
+  it('isolates entries across organizations', async () => {
+    const created = await context.http
+      .post(api(''))
+      .set('Cookie', cookie)
+      .set('x-csrf-token', csrfToken)
+      .send(createBody(`isolated-${randomUUID()}`))
+    const entryId = String(assertJsonBody(created).entry.id)
+
+    const foreign = await context.http.get(api(`/${entryId}`)).set('Cookie', otherCookie)
+    expect(foreign.status).toBe(404)
+    const foreignList = await context.http.get(api('')).set('Cookie', otherCookie)
+    expect(assertJsonBody(foreignList).items).toHaveLength(0)
+  })
+
+  it('rejects a stale version with 409', async () => {
+    const created = await context.http
+      .post(api(''))
+      .set('Cookie', cookie)
+      .set('x-csrf-token', csrfToken)
+      .send(createBody(`conflict-${randomUUID()}`))
+    const entryId = String(assertJsonBody(created).entry.id)
+
+    const response = await context.http
+      .patch(api(`/${entryId}`))
+      .set('Cookie', cookie)
+      .set('x-csrf-token', csrfToken)
+      .send({ version: 99, description: 'نسخه ناسازگار' })
+    expect(response.status).toBe(409)
+  })
+
+  it('rejects an unbalanced payload', async () => {
+    const response = await context.http
+      .post(api(''))
+      .set('Cookie', cookie)
+      .set('x-csrf-token', csrfToken)
+      .send(createBody(`unbalanced-${randomUUID()}`, '12'))
+    expect(response.status).toBe(400)
+  })
+
+  it('denies a VIEWER the write permission', async () => {
+    const response = await context.http
+      .post(api(''))
+      .set('Cookie', otherCookie)
+      .set('x-csrf-token', otherCsrfToken)
+      .send(createBody(`viewer-${randomUUID()}`))
+    expect(response.status).toBe(403)
+  })
+
+  it('requires the CSRF header for state-changing requests', async () => {
+    const response = await context.http
+      .post(api(''))
+      .set('Cookie', cookie)
+      .send(createBody(`csrf-${randomUUID()}`))
+    expect(response.status).toBe(401)
+  })
+})
