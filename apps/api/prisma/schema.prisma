@@ -24,6 +24,11 @@ model Organization {
 
   users     User[]
   auditLogs AuditLog[]
+
+  accounts           Account[]
+  journalEntries     JournalEntry[]
+  accountingPeriods  AccountingPeriod[]
+  journalEntryEvents JournalEntryEvent[]
 }
 
 model User {
