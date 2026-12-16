@@ -179,6 +179,9 @@ describe.skipIf(!hasDatabase)('journal API', () => {
     const stored = await context.prisma.journalEntry.findUnique({ where: { id: entryId } })
     expect(stored?.version).toBe(2)
     expect(stored?.description).toBe('نسخهٔ اول')
+    // Only the winner may write an update event; a lost race must not leave an orphan event.
+    const events = await context.prisma.journalEntryEvent.count({ where: { entryId, eventType: 'UPDATED' } })
+    expect(events).toBe(1)
   })
 
   it('does not duplicate an entry when the same key arrives twice concurrently', async () => {
@@ -195,6 +198,50 @@ describe.skipIf(!hasDatabase)('journal API', () => {
     const secondBody = assertJsonBody(second)
     expect(firstBody.entry.id).toBe(secondBody.entry.id)
     expect([firstBody.replayed, secondBody.replayed].filter(Boolean)).toHaveLength(1)
+    expect(await context.prisma.journalEntry.count({ where: { organizationId } })).toBe(1)
+
+    const events = await context.prisma.journalEntryEvent.count({ where: { entryId: firstBody.entry.id } })
+    expect(events).toBe(1)
+  })
+
+  it('replays the original entry when the same key is reused with a different payload', async () => {
+    const key = `conflict-${randomUUID()}`
+    const first = await context.http
+      .post(api(''))
+      .set('Cookie', cookie)
+      .set('x-csrf-token', csrfToken)
+      .send(createBody(key))
+    const second = await context.http
+      .post(api(''))
+      .set('Cookie', cookie)
+      .set('x-csrf-token', csrfToken)
+      .send({ ...createBody(key), description: 'پرداخت متفاوت' })
+
+    expect(first.status).toBe(201)
+    expect(second.status).toBe(201)
+    const firstBody = assertJsonBody(first)
+    const secondBody = assertJsonBody(second)
+    expect(secondBody.replayed).toBe(true)
+    expect(secondBody.entry.id).toBe(firstBody.entry.id)
+    expect(secondBody.entry.description).toBe('انفرادی')
+    expect(await context.prisma.journalEntry.count({ where: { organizationId } })).toBe(1)
+  })
+
+  it('does not treat a trailing-zero amount as the same canonical value', async () => {
+    const key = `canonical-${randomUUID()}`
+    const first = await context.http
+      .post(api(''))
+      .set('Cookie', cookie)
+      .set('x-csrf-token', csrfToken)
+      .send(createBody(key, '12.5'))
+    const second = await context.http
+      .post(api(''))
+      .set('Cookie', cookie)
+      .set('x-csrf-token', csrfToken)
+      .send(createBody(key, '12.50'))
+
+    expect(first.status).toBe(201)
+    expect(second.status).toBe(400)
     expect(await context.prisma.journalEntry.count({ where: { organizationId } })).toBe(1)
   })
 

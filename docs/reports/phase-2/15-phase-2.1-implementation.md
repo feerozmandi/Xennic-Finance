@@ -125,7 +125,30 @@ CI در Job «API — typecheck, build, lint, unit tests» در همان مرح�
 
 ### ۹.۴.۳ وضعیت اجرای CI در این محیط
 
-Job `API — typecheck, build, lint, unit tests` در اجرای آخر سبز شد: `prisma generate` با چهار فیلد برعکس تازه‌افزوده، سپس `tsc`، `nest build`، `eslint` و `vitest` (۸۴ تست) بدون خطا پایان یافت. `Web` و `Secret scan` نیز سبزند. Job یکپارچه‌سازی PostgreSQL در هر اجرای اخیر در مرحلهٔ `Docker pull` با `exit code 1` متوقف شد؛ چون ایمیج `postgres:18.7` از این محیط در دسترس نیست، تست‌های یکپارچه‌سازی در CI اجرا نشدند. به همین دلیل وضعیت کلی رضایت‌بخش نیست.
+Job `API — typecheck, build, lint, unit tests` در اجرای آخر سبز شد: `prisma generate` با چهار فیلد برعکس تازه‌افزوده، سپس `tsc`، `nest build`، `eslint` و `vitest` (۸۴ تست) بدون خطا پایان یافت. `Web` و `Secret scan` نیز سبزند. Job یکپارچه‌سازی PostgreSQL در هر اجرای اخیر در مرحلهٔ `Docker pull` با `exit code 1` متوقف شد؛ چون ایمیج `postgres:18.7` از این محیط در دسترس نیست، تست‌های یکپارچه‌سازی در CI اجرا نشدند. بنابراین وضعیت کلی رضایت‌بخش نیست و ادامهٔ کار به رفع این مانع زیرساختی وابسته است.
+
+### ۹.۴.۴ بازبینی حذف سازمان و نگهداری سوابق (بسته D)
+
+- **رابطه‌های خارجی:** در migration مبنا، `Organization → JournalEntry`، `Organization → JournalLine` و `Organization → JournalEntryEvent` همه `ON DELETE CASCADE` هستند. `JournalLine.accountId` نیز `RESTRICT` است و `JournalLine.entryId` به سند مادر `CASCADE` دارد. در سطح Prisma هیچ متدی برای حذف سند وجود ندارد؛ حذف در برنامه فقط منطقی (`deletedAt`) است.
+- **مسیرهای حذف:** از API هیچ مسیری وجود ندارد. حذف فیزیکی فقط از طریق کوئری مستقیم روی `Organization` (یا یک endpoint آیندهٔ مدیریت سازمان‌ها) ممکن است. در تست‌ها، `cleanupOrganization` عمداً سازمان را حذف می‌کند و به همین دلیل cascade را تحریک می‌کند.
+- **اثبات خطر:** با PGlite، حذف یک سازمان دارای یک پیش‌نویس و دو خط، `DELETE` را با موفقیت انجام داد و `JournalEntry` و `JournalLine` را برداشت (`entries left = 0`). همان آزمایش با `ON DELETE RESTRICT` در یک دیتابیس آزمایشی جدا، `DELETE` را با SQLSTATE `23001` رد می‌کند. بنابراین سیاست فعلی با هدف D-12 («حذف خودکار سوابق مالی ممنوع») ناسازگار است، هرچند در مسیر عادی کاربر قابل دسترسی نیست.
+- **گزینه‌های اصلاحی (فقط پیشنهاد، بدون اعمال):**
+  1. تبدیل رابطه‌های `Organization → JournalEntry` و `Organization → JournalLine` به `RESTRICT`/`NO ACTION`؛
+  2. افزودن ستون `deletedAt` به `Organization` و تبدیل حذف به غیرفعال‌سازی منطقی؛
+  3. ممنوعیت حذف سند توسط `JournalEntryEvent` با `RESTRICT` روی `JournalEntryEvent.entryId`؛
+  4. مسیر مدیریتی کنترل‌شدهٔ حذف سازمان فقط پس از اثبات «بدون سابقهٔ مالی».
+- **پیشنهاد Migration افزایشی (نه اجرا):** یک migration جدید که ابتدا constraintهای CASCADE را حذف و با `NOT VALID` بازنویسی، سپس در پایان `VALIDATE CONSTRAINT` انجام دهد؛ همراه با ستون `Organization.deletedAt` و یک دیدگاه `Organization_deleted_org_idx`. این migration عمداً **نشت**‌افتاده نیست و تا تصویب مالک اجرا نمی‌شود.
+- **سؤال به مالک:** «آیا حذف فیزیکی یک Organization باید با حذف تاریخچهٔ مالی‌اش همراه باشد یا نه؟ اگر نه، آیا رابطه‌ها باید `RESTRICT` شوند و حذف سازمان به «غیرفعال‌سازی منطقی» تغییر کند؟»
+
+### ۹.۴.۵ کنترل مجدد تصمیم‌های مصوب (بسته E)
+
+- **D-01:** فقط `DRAFT`؛ `POSTED`/`VOID` در enum وجود دارند اما هیچ مسیر کدی آن‌ها را تنظیم نمی‌کند. `POST /journal` فقط سند ایجاد می‌کند، `PATCH` فقط روی `DRAFT` مجاز است و `DELETE`/`restore` فقط حذف/بازگردانی منطقی‌اند. هیچ endpoint یا متد FINALIZE/CLOSE وجود ندارد.
+- **D-02:** `amountMinor` با `NUMERIC(24,0)` و پارسر سخت‌گیرانهٔ `bigint`؛ مپر رشته‌ای در `prisma-money.ts`؛ هیچ محاسبهٔ شناور نداریم.
+- **D-07:** همهٔ جداول جدید در `public` هستند.
+- **D-08:** تقویم شمسی در `calendar.ts`؛ تست‌ها سال کبیسه، طول اسفند و مرزهای سال را پوشش می‌دهند.
+- **D-10:** `(organization_id, idempotency_key)` یکتا است و کلید پیش از محاسبهٔ canonical استفاده می‌شود. رفتار تکرار با payload متفاوت عبارت است از بازگردانی سند اصلی با `replayed: true` و بدون ایجاد رکورد تکراری (در تست تأیید شد).
+- **D-12:** `JournalEntryEvent` در همان تراکنش سند می‌نویسد؛ نیاز به `replayed`/`eventType` در پاسخ وجود دارد. حذف منطقی با `deletedAt` و `restore` انجام می‌شود.
+- **D-14:** نقش‌ها در `Role` و مجوزها در کنترلر/گارد اعمال می‌شوند؛ `VIEWER` برای نوشتن ۴۰۳ می‌گیرد.
 
 ### ۹.۵ بازبینی AuditLog و نگهداری (بسته F)
 
