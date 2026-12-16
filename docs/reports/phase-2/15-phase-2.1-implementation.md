@@ -152,12 +152,36 @@ CI در Job «API — typecheck, build, lint, unit tests» در همان مرح�
 ### ۹.۴.۶ اجرای D-17: PostgreSQL و احراز هویت Registry
 
 - نسخهٔ `postgres:18.7` در `.github/workflows/ci.yml` و `docker-compose.test.yml` تغییر نکرده است.
-- شکست‌های پیشین در `Docker pull` موقتی بودند: در اجرای پایانی همان تصویر بدون هیچ تغییر در workflow کشیده شد و Job یکپارچه‌سازی تا پایان اجرا رفت.
-- دسترسی API به فهرست Secretهای مخزن با مجوز موجود `403 Resource not accessible by integration` برگشت؛ بنابراین وجود Secretها تأیید یا رد نمی‌شود و هیچ Credential در کد افزوده نشد.
-- نام Secretهای پیشنهادی (در صورت بازگشت مشکل): `DOCKERHUB_USERNAME` و `DOCKERHUB_TOKEN`. مقدار آن‌ها در این گزارش ثبت نمی‌شود.
+- برای احراز D-17، دو پروب موقت اجرا شد: پروب اول نشان داد `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` پیکربندی نشده‌اند (پیام خطای مخصوص خودِ پروب)، و پروب دوم نشان داد یک بلوک `credentials` با مقادیر خالی در زمان رندر Workflow با خطای «Unexpected value ''» رد می‌شود. بنابراین افزودن `credentials` به‌صورت شرطی در GitHub Actions ممکن نیست و باعث خرابی Workflow می‌شود.
+- در نتیجه، بلوک احراز هویت به‌صورت **کامنت‌شده** و آماده در `.github/workflows/ci.yml` نگه داشته شد؛ با افزودن هر دو Secret، بلوک فعال می‌شود. هیچ Credentialی حدس یا تولید نشد.
+- شکست‌های پیشین `Docker pull` موقتی بودند و در اجرای پایانی همان تصویر بدون تغییر کشیده شد.
 - جایگزینی PostgreSQL واقعی با PGlite برای پذیرش Integration همچنان غیرمجاز است؛ PGlite فقط در کنترل‌های محلی استفاده شد.
 
-### ۹.۴.۷ کنترل مجدد تصمیم‌های مصوب (بسته E)
+### ۹.۴.۷ بررسی کامل Foreign Keyهای Organization و JournalLine
+
+همهٔ FKهای دامنهٔ حسابداری پس از migration `20261216030000` (و با تطبیق schema.prisma روی همان حالت) چنین است:
+
+| رابطه | Constraint | ستون مبدأ → مقصد | ON DELETE | ON UPDATE |
+| --- | --- | --- | --- | --- |
+| Organization → Account | `Account_organizationId_fkey` | `Account.organizationId` → `Organization.id` | `RESTRICT` | `NO ACTION` |
+| Organization → JournalEntry | `JournalEntry_organizationId_fkey` | `JournalEntry.organizationId` → `Organization.id` | `RESTRICT` | `NO ACTION` |
+| Organization → JournalLine | `JournalLine_organizationId_fkey` | `JournalLine.organizationId` → `Organization.id` | `RESTRICT` | `NO ACTION` |
+| Organization → AccountingPeriod | `AccountingPeriod_organizationId_fkey` | `AccountingPeriod.organizationId` → `Organization.id` | `RESTRICT` | `NO ACTION` |
+| Organization → JournalEntryEvent | `JournalEntryEvent_organizationId_fkey` | `JournalEntryEvent.organizationId` → `Organization.id` | `RESTRICT` | `NO ACTION` |
+| Organization → AuditLog | `AuditLog_organizationId_fkey` | `AuditLog.organizationId` → `Organization.id` | `RESTRICT` | `NO ACTION` |
+| JournalEntry → JournalLine | `JournalLine_entryId_fkey` | `JournalLine.entryId` → `JournalEntry.id` | `CASCADE` | `NO ACTION` |
+| JournalEntry → JournalEntryEvent | `JournalEntryEvent_entryId_fkey` | `JournalEntryEvent.entryId` → `JournalEntry.id` | `RESTRICT` | `NO ACTION` |
+| JournalLine → Account | `JournalLine_accountId_fkey` | `JournalLine.accountId` → `Account.id` | `RESTRICT` | `NO ACTION` |
+| JournalEntry → JournalEntry (بازگشت) | `JournalEntry_reversalOfEntryId_fkey` | `JournalEntry.reversalOfEntryId` → `JournalEntry.id` | `SET NULL` | `NO ACTION` |
+| Account → Account (سلسله‌مراتب) | `Account_parentId_fkey` | `Account.parentId` → `Account.id` | `SET NULL` | `NO ACTION` |
+| User → Organization | `User_organizationId_fkey` | `User.organizationId` → `Organization.id` | `CASCADE` | `NO ACTION` |
+| JournalEntryEvent → User (کنشگر) | `JournalEntryEvent_actorUserId_fkey` | `JournalEntryEvent.actorUserId` → `User.id` | `SET NULL` | `NO ACTION` |
+
+- **مسیر `Organization → JournalLine`:** رابطه از طریق `JournalLine.organizationId` وجود دارد و `RESTRICT` است؛ بنابراین حذف سازمان با حضور هر خط دفتر روزنامه رد می‌شود. رابطهٔ مستقیم `JournalEntry → JournalLine` با `CASCADE` فقط خطوط را همراه سند مادر پاک می‌کند و هیچ مسیری در برنامه سند را حذف فیزیکی نمی‌کند.
+- **هم‌خوانی schema و دیتابیس:** بازبینی schema.prisma نشان داد در نسخهٔ اول این بسته، `JournalEntry.organization` و `JournalEntryEvent.organization` به‌اشتباه `CASCADE` و `JournalLine.entry` به‌اشتباه `RESTRICT` ثبت شده بودند؛ این موارد به `RESTRICT` و `CASCADE` تا حدی که با migration واقعی هم‌خوان باشد اصلاح شد. هیچ تغییری در دیتابیس لازم نبود، چون حالت دیتابیس از قبل درست بود و هیچ migration جدیدی برای همین اصلاح ساخته نشد.
+- **مسیرهای غیرمستقیم:** تنها مسیر غیرمستقیم حذف، `AuditLog` و `Session` در پایگاه‌دادهٔ احراز هویت است که در پاک‌سازی محیط تست پاک می‌شوند؛ مسیر حذف فیزیکی سابقهٔ مالی از هر مسیر عادی یا اسکریپت برنامه وجود ندارد.
+
+### ۹.۴.۸ کنترل مجدد تصمیم‌های مصوب (بسته E)
 
 - **D-01:** فقط `DRAFT`؛ `POSTED`/`VOID` در enum وجود دارند اما هیچ مسیر کدی آن‌ها را تنظیم نمی‌کند. `POST /journal` فقط سند ایجاد می‌کند، `PATCH` فقط روی `DRAFT` مجاز است و `DELETE`/`restore` فقط حذف/بازگردانی منطقی‌اند. هیچ endpoint یا متد FINALIZE/CLOSE وجود ندارد.
 - **D-02:** `amountMinor` با `NUMERIC(24,0)` و پارسر سخت‌گیرانهٔ `bigint`؛ مپر رشته‌ای در `prisma-money.ts`؛ هیچ محاسبهٔ شناور نداریم.
@@ -168,7 +192,7 @@ CI در Job «API — typecheck, build, lint, unit tests» در همان مرح�
 - **D-14:** نقش‌ها در `Role` و مجوزها در کنترلر/گارد اعمال می‌شوند؛ `VIEWER` برای نوشتن ۴۰۳ می‌گیرد.
 - **D-15:** `Organization.deletedAt` + `RESTRICT` روی رابطه‌های مالی + مسیر Soft Delete با نقش `OWNER`؛ حذف سند جدید در سازمان غیرفعال ممنوع است.
 - **D-16:** تعارض payload با همان کلید ⇒ `409 Conflict`؛ replay فقط با payload معادل.
-- **D-17:** PostgreSQL در CI روی `18.7` ثابت مانده و در اجرای پایانی بدون تغییر کد کشیده شد؛ اگر بازگشت مشکل، احراز هویت Registry با Secretهای سازمانی لازم است.
+- **D-17:** PostgreSQL در CI روی `18.7` ثابت مانده و در اجرای پایانی بدون تغییر کد کشیده شد؛ احراز هویت Registry با Secretهای `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` آماده شده اما چون Secretها وجود ندارند، اعمال نشد.
 
 ### ۹.۵ بازبینی AuditLog و نگهداری (بسته F)
 

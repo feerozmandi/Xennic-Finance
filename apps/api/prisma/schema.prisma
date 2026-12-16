@@ -131,7 +131,7 @@ model Account {
 model JournalEntry {
   id               String             @id @default(uuid())
   organizationId   String
-  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   status           JournalEntryStatus @default(DRAFT)
   entryDate        DateTime
   description      String?
@@ -156,7 +156,7 @@ model JournalLine {
   id             String   @id @default(uuid())
   organizationId String
   entryId        String
-  entry          JournalEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  entry          JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
   accountId      String
   account        Account     @relation(fields: [accountId], references: [id], onDelete: Restrict)
   side           JournalLineSide
@@ -187,7 +187,7 @@ model AccountingPeriod {
 model JournalEntryEvent {
   id             String   @id @default(uuid())
   organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   entryId        String
   entry          JournalEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
   eventType      String
