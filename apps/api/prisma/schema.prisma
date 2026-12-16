@@ -21,14 +21,15 @@ model Organization {
   legalName String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  deletedAt DateTime?
 
   users     User[]
   auditLogs AuditLog[]
 
-  accounts           Account[]
-  journalEntries     JournalEntry[]
-  accountingPeriods  AccountingPeriod[]
-  journalEntryEvents JournalEntryEvent[]
+  accounts           Account[] @relation(fields: [id], references: [id], onDelete: Restrict)
+  journalEntries     JournalEntry[] @relation(fields: [id], references: [id], onDelete: Restrict)
+  accountingPeriods  AccountingPeriod[] @relation(fields: [id], references: [id], onDelete: Restrict)
+  journalEntryEvents JournalEntryEvent[] @relation(fields: [id], references: [id], onDelete: Restrict)
 }
 
 model User {
@@ -68,7 +69,7 @@ model Session {
 model AuditLog {
   id             String   @id @default(uuid())
   organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   actorUserId    String?
   actorUser      User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
   action         String
@@ -108,7 +109,7 @@ enum PeriodStatus {
 model Account {
   id             String   @id @default(uuid())
   organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   code           String
   name           String
   type           AccountType
@@ -155,7 +156,7 @@ model JournalLine {
   id             String   @id @default(uuid())
   organizationId String
   entryId        String
-  entry          JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  entry          JournalEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
   accountId      String
   account        Account     @relation(fields: [accountId], references: [id], onDelete: Restrict)
   side           JournalLineSide
@@ -170,7 +171,7 @@ model JournalLine {
 model AccountingPeriod {
   id             String   @id @default(uuid())
   organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   fiscalYear     Int
   number         Int
   startDate      DateTime
@@ -188,7 +189,7 @@ model JournalEntryEvent {
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   entryId        String
-  entry          JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  entry          JournalEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
   eventType      String
   actorUserId    String?
   occurredAt     DateTime @default(now())
