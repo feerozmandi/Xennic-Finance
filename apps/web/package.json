@@ -1,0 +1,42 @@
+{
+  "name": "@xennic/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Xennic Finance — Persian (RTL) single-page application",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint \"src/**/*.{ts,tsx}\"",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
+    "api:types": "openapi-typescript openapi.json -o src/api/schema.d.ts",
+    "api:export": "npm run openapi:export -w @xennic/api && npm run api:types"
+  },
+  "dependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "openapi-fetch": "0.17.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.7"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.0.2",
+    "jsdom": "^30.0.1",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.4",
+    "vitest": "4.1.12"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}

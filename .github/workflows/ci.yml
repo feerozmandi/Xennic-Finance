@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [dev, main, 'feature/**']
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API — typecheck, build, lint, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.3'
+          cache: npm
+      - run: npm ci --no-audit --no-fund --legacy-peer-deps
+      - name: Generate Prisma Client
+        working-directory: apps/api
+        run: npx prisma generate
+      - name: Typecheck
+        working-directory: apps/api
+        run: npx tsc -p tsconfig.json --noEmit
+      - name: Build
+        working-directory: apps/api
+        run: npm run build
+      - name: Lint
+        working-directory: apps/api
+        run: npm run lint
+      - name: Unit tests
+        working-directory: apps/api
+        run: npm run test
+
+  web:
+    name: Web — typecheck, build, lint, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.3'
+          cache: npm
+      - run: npm ci --no-audit --no-fund --legacy-peer-deps
+      - name: Typecheck and build
+        working-directory: apps/web
+        run: npm run build
+      - name: Lint
+        working-directory: apps/web
+        run: npm run lint
+      - name: Unit tests
+        working-directory: apps/web
+        run: npm run test
+
+  integration:
+    name: API — integration tests against PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: xennic_app
+          POSTGRES_PASSWORD: replace-me-ci
+          POSTGRES_DB: xennic_finance_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U xennic_app -d xennic_finance_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.3'
+          cache: npm
+      - run: npm ci --no-audit --no-fund --legacy-peer-deps
+      - name: Generate Prisma Client
+        working-directory: apps/api
+        run: npx prisma generate
+      - name: Apply baseline migration
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://xennic_app:replace-me-ci@127.0.0.1:5432/xennic_finance_test?schema=public
+          SHADOW_DATABASE_URL: postgresql://xennic_app:replace-me-ci@127.0.0.1:5432/xennic_finance_test_shadow?schema=public
+        run: npx prisma migrate deploy
+      - name: Integration tests
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://xennic_app:replace-me-ci@127.0.0.1:5432/xennic_finance_test?schema=public
+        run: npm run test:integration
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Findings already committed are suppressed by fingerprint in
+      # .gitleaksignore; new code must not add new entries there.
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
