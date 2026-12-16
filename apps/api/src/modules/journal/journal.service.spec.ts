@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { PrismaService } from '../../config/prisma.service.js'
 import { AuditService } from '../audit/audit.service.js'
 import { JournalEntryValidationError } from '../../accounting/journal.js'
-import { JournalService } from './journal.service.js'
+import { JournalActor, JournalService } from './journal.service.js'
 
 const storedLine = (side: 'DEBIT' | 'CREDIT', amount = 125) => ({
   id: `line-${side}`,
@@ -35,7 +35,7 @@ const buildService = (prisma: Record<string, unknown>) => {
   return { service, audit }
 }
 
-const actor = { id: 'user-1', organizationId: 'org-1', role: 'ACCOUNTANT' }
+const actor: JournalActor = { id: 'user-1', organizationId: 'org-1', role: 'ACCOUNTANT' }
 
 describe('JournalService', () => {
   it('creates a balanced draft and records an event', async () => {
