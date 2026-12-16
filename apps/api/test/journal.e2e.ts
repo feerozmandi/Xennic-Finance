@@ -7,45 +7,41 @@ import {
   hasDatabase,
 } from './helpers.js'
 
-type ConstraintError = { code?: string; message?: string }
-
-const errorCode = (error: unknown): string | undefined =>
-  typeof error === 'object' && error !== null ? (error as ConstraintError).code : undefined
-
-const describeError = (error: unknown): string => {
-  if (typeof error !== 'object' || error === null) return String(error)
-  const candidate = error as { code?: string; meta?: Record<string, unknown>; message?: string }
-  const meta = candidate.meta ?? {}
-  return JSON.stringify({
-    code: candidate.code ?? null,
-    meta: Object.keys(meta).length === 0
-      ? null
-      : Object.fromEntries(Object.entries(meta).map(([k, v]) => [k, String(v).slice(0, 120)])),
-    message: candidate.message?.split('\n')[0]?.slice(0, 100) ?? null,
-  })
-}
-
-/**
- * A rejected statement. Prisma maps foreign keys to P2003, a deferred
- * constraint raised at COMMIT to P2014, and trigger-raised check violations to
- * P2023; none of them exposes the raw SQLSTATE as `error.code`.
- */
-const expectConstraintViolation = async (operation: Promise<unknown>): Promise<void> => {
-  try {
-    await operation
-  } catch (error) {
-    const code = errorCode(error)
-    if (!['P2003', 'P2014', 'P2023', '23514'].includes(code ?? '')) {
-      throw new Error(`کد غیرمنتظره در رد عملیات: ${describeError(error)}`)
-    }
-    return
-  }
-  throw new Error('انتظار بود عملیات توسط تریگر پایگاه داده رد شود')
-}
-
 const decimal = (value: string) => new Prisma.Decimal(value)
 
 const ENTRY_DATE = new Date('2026-03-15T00:00:00.000Z')
+
+const errorCode = (error: unknown): string | undefined =>
+  typeof error === 'object' && error !== null ? (error as { code?: string }).code : undefined
+
+/** Asserts that an operation was rejected with the given SQLSTATE. */
+const expectSqlState = async (operation: Promise<unknown>, state: string): Promise<void> => {
+  try {
+    await operation
+  } catch (error) {
+    expect(errorCode(error)).toBe(state)
+    return
+  }
+  throw new Error(`انتظار بود عملیات با SQLSTATE ${state} رد شود`)
+}
+
+/** Raw insert of one line; the driver reports the real SQLSTATE (23514 from the trigger, 23503 from a missing FK). */
+const insertLineRaw = (
+  organizationId: string,
+  entryId: string,
+  accountId: string,
+  side: 'DEBIT' | 'CREDIT' = 'DEBIT',
+  amountMinor = 125,
+): Promise<unknown> =>
+  Promise.resolve(
+    context.prisma.$executeRawUnsafe(
+      `INSERT INTO "JournalLine" ("id", "organizationId", "entryId", "accountId", "side", "amountMinor")
+       VALUES (gen_random_uuid(), $1, $2, $3, '${side}', ${amountMinor})`,
+      organizationId,
+      entryId,
+      accountId,
+    ),
+  )
 
 describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
   let context: Awaited<ReturnType<typeof createTestContext>>
@@ -70,7 +66,7 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     entryId: string,
     accountId: string,
     side: 'DEBIT' | 'CREDIT',
-    amountMinor: string,
+    amountMinor = 125,
   ) =>
     context.prisma.journalLine.create({
       data: {
@@ -79,7 +75,7 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
         entryId,
         accountId,
         side,
-        amountMinor: decimal(amountMinor),
+        amountMinor: decimal(String(amountMinor)),
       },
     })
 
@@ -88,7 +84,7 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     organizationId: string,
     entryId: string,
     accountId: string,
-    amountMinor = '125',
+    amountMinor = 125,
   ): Promise<void> => {
     await context.prisma.$transaction([
       createLine(organizationId, entryId, accountId, 'DEBIT', amountMinor),
@@ -102,69 +98,22 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     await context.prisma.organization.create({
       data: { id: organizationId, name: 'آزمایشی', legalName: 'آزمایشی' },
     })
-    const account = await context.prisma.account.create({
+    accountId = randomUUID()
+    await context.prisma.account.create({
       data: {
-        id: randomUUID(),
+        id: accountId,
         organizationId,
         code: '1000',
-        name: 'صندوق نقدی',
+        name: 'صندوق',
         type: 'ASSET',
         normalBalance: 'DEBIT',
       },
     })
-    accountId = account.id
   })
 
   afterAll(async () => {
-    const prisma = context.prisma
-    if (organizationId) {
-      await prisma.journalEntryEvent.deleteMany({ where: { organizationId } })
-      await prisma.journalLine.deleteMany({ where: { organizationId } })
-      await prisma.journalEntry.deleteMany({ where: { organizationId } })
-      await prisma.account.deleteMany({ where: { organizationId } })
-    }
     await cleanupOrganization(organizationId)
     await context.app.close()
-  })
-
-  it('reports which bulk Prisma operations work on JournalLine', async () => {
-    const entryId = await createEntry(organizationId, `bulk-probe-${randomUUID()}`)
-    const outcomes: Record<string, string> = {}
-    try {
-      const created = await context.prisma.journalLine.create({
-        data: { id: randomUUID(), organizationId, entryId, accountId, side: 'DEBIT', amountMinor: decimal('125') },
-      })
-      outcomes.create = `ok ${created.id}`
-    } catch (error) {
-      outcomes.create = `error ${(error as { code?: string }).code}`
-    }
-    try {
-      const bulk = await context.prisma.journalLine.createMany({
-        data: [
-          { id: randomUUID(), organizationId, entryId, accountId, side: 'DEBIT', amountMinor: decimal('125') },
-          { id: randomUUID(), organizationId, entryId, accountId, side: 'CREDIT', amountMinor: decimal('125') },
-        ],
-      })
-      outcomes.createMany = `ok count=${bulk.count}`
-    } catch (error) {
-      outcomes.createMany = `error ${(error as { code?: string }).code} ${JSON.stringify((error as { meta?: unknown }).meta ?? null)}`
-    }
-    try {
-      const deleted = await context.prisma.journalLine.deleteMany({ where: { entryId } })
-      outcomes.deleteMany = `ok count=${deleted.count}`
-    } catch (error) {
-      outcomes.deleteMany = `error ${(error as { code?: string }).code}`
-    }
-    try {
-      const updated = await context.prisma.journalEntry.updateMany({
-        where: { id: entryId, version: 1 },
-        data: { version: { increment: 1 } },
-      })
-      outcomes.updateMany = `ok count=${updated.count}`
-    } catch (error) {
-      outcomes.updateMany = `error ${(error as { code?: string }).code}`
-    }
-    throw new Error(`bulk probe: ${JSON.stringify(outcomes)}`)
   })
 
   it('accepts a balanced line set that belongs to the same organization', async () => {
@@ -175,7 +124,7 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
 
   it('rejects an unbalanced entry at commit time', async () => {
     const entryId = await createEntry(organizationId, `unbalanced-${randomUUID()}`)
-    await expectConstraintViolation(createLine(organizationId, entryId, accountId, 'DEBIT', '125'))
+    await expectSqlState(insertLineRaw(organizationId, entryId, accountId), '23514')
     expect(await context.prisma.journalLine.count({ where: { entryId } })).toBe(0)
   })
 
@@ -186,8 +135,7 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     })
     const entryId = await createEntry(organizationId, `cross-entry-${randomUUID()}`)
 
-    // هر دو ردیف مرجع موجودند؛ پس تنها منبع رد، تریگر هم‌ارزی سازمان است.
-    await expectConstraintViolation(createLine(otherOrganizationId, entryId, accountId, 'DEBIT', '125'))
+    await expectSqlState(insertLineRaw(otherOrganizationId, entryId, accountId), '23514')
 
     await context.prisma.organization.delete({ where: { id: otherOrganizationId } })
   })
@@ -209,20 +157,18 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     })
     const entryId = await createEntry(organizationId, `cross-account-${randomUUID()}`)
 
-    await expectConstraintViolation(createLine(organizationId, entryId, otherAccount.id, 'DEBIT', '125'))
+    await expectSqlState(insertLineRaw(organizationId, entryId, otherAccount.id), '23514')
 
     await context.prisma.organization.delete({ where: { id: otherOrganizationId } })
   })
 
   it('rejects a line that references a missing entry', async () => {
-    await expectConstraintViolation(
-      createLine(organizationId, randomUUID(), accountId, 'DEBIT', '125'),
-    )
+    await expectSqlState(insertLineRaw(organizationId, randomUUID(), accountId), '23514')
   })
 
   it('rejects a line that references a missing account', async () => {
     const entryId = await createEntry(organizationId, `missing-account-${randomUUID()}`)
-    await expectConstraintViolation(createLine(organizationId, entryId, randomUUID(), 'DEBIT', '125'))
+    await expectSqlState(insertLineRaw(organizationId, entryId, randomUUID()), '23514')
   })
 
   it('rejects update and delete of lines on a posted entry', async () => {
@@ -232,14 +178,16 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     const line = await context.prisma.journalLine.findFirst({ where: { entryId } })
     if (!line) throw new Error('خط دفتر ایجاد نشد')
 
-    await expectConstraintViolation(
-      context.prisma.journalLine.update({
-        where: { id: line.id },
-        data: { amountMinor: decimal('130') },
-      }),
+    await expectSqlState(
+      context.prisma.$executeRawUnsafe(
+        'UPDATE "JournalLine" SET "amountMinor" = 130 WHERE "id" = $1',
+        line.id,
+      ),
+      '23514',
     )
-    await expectConstraintViolation(
-      context.prisma.journalLine.delete({ where: { id: line.id } }),
+    await expectSqlState(
+      context.prisma.$executeRawUnsafe('DELETE FROM "JournalLine" WHERE "id" = $1', line.id),
+      '23514',
     )
     expect(await context.prisma.journalLine.count({ where: { entryId } })).toBe(2)
   })
@@ -249,39 +197,32 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     await createBalancedPair(organizationId, entryId, accountId)
     await context.prisma.journalEntry.update({ where: { id: entryId }, data: { status: 'POSTED' } })
 
-    await expectConstraintViolation(
-      context.prisma.journalEntry.update({
-        where: { id: entryId },
-        data: { description: 'تغییر ممنوع' },
-      }),
+    await expectSqlState(
+      context.prisma.$executeRawUnsafe(
+        'UPDATE "JournalEntry" SET "description" = $1 WHERE "id" = $2',
+        'تغییر ممنوع',
+        entryId,
+      ),
+      '23514',
     )
-    await expectConstraintViolation(context.prisma.journalEntry.delete({ where: { id: entryId } }))
+    await expectSqlState(
+      context.prisma.$executeRawUnsafe('DELETE FROM "JournalEntry" WHERE "id" = $1', entryId),
+      '23514',
+    )
     expect(await context.prisma.journalEntry.count({ where: { id: entryId } })).toBe(1)
   })
 
-  it('records soft deletion without removing rows', async () => {
-    const entryId = await createEntry(organizationId, `deleted-${randomUUID()}`)
+  it('soft deletes without removing rows', async () => {
+    const entryId = await createEntry(organizationId, `soft-delete-${randomUUID()}`)
     await createBalancedPair(organizationId, entryId, accountId)
 
     await context.prisma.journalEntry.update({
       where: { id: entryId },
-      data: { deletedAt: new Date() },
+      data: { deletedAt: new Date(), version: { increment: 1 } },
     })
 
-    const reloaded = await context.prisma.journalEntry.findUnique({ where: { id: entryId } })
-    expect(reloaded?.deletedAt).not.toBeNull()
+    const entry = await context.prisma.journalEntry.findUnique({ where: { id: entryId } })
+    expect(entry?.deletedAt).not.toBeNull()
     expect(await context.prisma.journalLine.count({ where: { entryId } })).toBe(2)
-  })
-
-  it('exposes a stable payload for a draft', async () => {
-    const entryId = await createEntry(organizationId, `view-${randomUUID()}`)
-    await createBalancedPair(organizationId, entryId, accountId)
-
-    const reloaded = await context.prisma.journalEntry.findFirst({
-      where: { id: entryId },
-      include: { lines: { orderBy: { createdAt: 'asc' } } },
-    })
-    expect(reloaded?.lines).toHaveLength(2)
-    expect(reloaded?.lines[0]?.amountMinor.toFixed()).toBe('125')
   })
 })

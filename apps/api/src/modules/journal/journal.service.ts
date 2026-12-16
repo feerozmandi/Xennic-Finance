@@ -185,17 +185,19 @@ export class JournalService {
           version: 1,
         },
       })
-      await tx.journalLine.createMany({
-        data: lines.map((line) => ({
-          id: randomUUID(),
-          organizationId: actor.organizationId,
-          entryId,
-          accountId: line.accountId,
-          side: line.side,
-          amountMinor: minorUnitsToPrismaDecimal(line.amountMinor),
-          memo: line.memo ?? null,
-        })),
-      })
+      for (const line of lines) {
+        await tx.journalLine.create({
+          data: {
+            id: randomUUID(),
+            organizationId: actor.organizationId,
+            entryId,
+            accountId: line.accountId,
+            side: line.side,
+            amountMinor: minorUnitsToPrismaDecimal(line.amountMinor),
+            memo: line.memo ?? null,
+          },
+        })
+      }
       await tx.journalEntryEvent.create({
         data: {
           organizationId: actor.organizationId,
@@ -295,17 +297,19 @@ export class JournalService {
       }
 
       await tx.journalLine.deleteMany({ where: { entryId } })
-      await tx.journalLine.createMany({
-        data: normalizedLines.map((line) => ({
-          id: randomUUID(),
-          organizationId: actor.organizationId,
-          entryId,
-          accountId: line.accountId,
-          side: line.side,
-          amountMinor: minorUnitsToPrismaDecimal(line.amountMinor),
-          memo: line.memo ?? null,
-        })),
-      })
+      for (const line of normalizedLines) {
+        await tx.journalLine.create({
+          data: {
+            id: randomUUID(),
+            organizationId: actor.organizationId,
+            entryId,
+            accountId: line.accountId,
+            side: line.side,
+            amountMinor: minorUnitsToPrismaDecimal(line.amountMinor),
+            memo: line.memo ?? null,
+          },
+        })
+      }
       const entry = await tx.journalEntry.findUnique({
         where: { id: entryId },
         include: { lines: { orderBy: { createdAt: 'asc' } } },

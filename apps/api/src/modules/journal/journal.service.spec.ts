@@ -51,7 +51,7 @@ describe('JournalService', () => {
         create: vi.fn().mockResolvedValue(entry),
         findUnique: vi.fn().mockResolvedValue(entry),
       },
-      journalLine: { createMany: vi.fn().mockResolvedValue({ count: 2 }) },
+      journalLine: { create: vi.fn().mockResolvedValue({}) },
       journalEntryEvent: { create: vi.fn().mockResolvedValue({}) },
     }
     const prisma = {
@@ -76,7 +76,7 @@ describe('JournalService', () => {
     expect(result.replayed).toBe(false)
     expect(result.entry.entryDate).toBe('2026-03-15T00:00:00.000Z')
     expect(result.entry.lines[0]?.amountMinor).toBe('125')
-    expect(tx.journalLine.createMany).toHaveBeenCalledTimes(1)
+    expect(tx.journalLine.create).toHaveBeenCalledTimes(2)
     expect(tx.journalEntryEvent.create).toHaveBeenCalledTimes(1)
     expect(audit.record).toHaveBeenCalledTimes(1)
   })
@@ -86,7 +86,7 @@ describe('JournalService', () => {
     const create = vi.fn().mockResolvedValue(entry)
     const tx = {
       journalEntry: { create, findUnique: vi.fn().mockResolvedValue(entry) },
-      journalLine: { createMany: vi.fn().mockResolvedValue({ count: 2 }) },
+      journalLine: { create: vi.fn().mockResolvedValue({}) },
       journalEntryEvent: { create: vi.fn().mockResolvedValue({}) },
     }
     const prisma = { journalEntry: { findFirst: vi.fn().mockResolvedValue(null) }, $transaction: vi.fn().mockImplementation((callback) => callback(tx)) }
@@ -123,7 +123,7 @@ describe('JournalService', () => {
     const raced = storedEntry({ version: 1 })
     const tx = {
       journalEntry: { create: vi.fn(), findUnique: vi.fn() },
-      journalLine: { createMany: vi.fn() },
+      journalLine: { create: vi.fn() },
       journalEntryEvent: { create: vi.fn() },
     }
     const uniqueError = Object.assign(new Error('Unique constraint failed'), { code: 'P2002' })
@@ -190,7 +190,7 @@ describe('JournalService', () => {
     const updated = storedEntry({ version: 2 })
     const tx = {
       journalEntry: { updateMany: vi.fn().mockResolvedValue({ count: 1 }), findUnique: vi.fn().mockResolvedValue(updated) },
-      journalLine: { deleteMany: vi.fn().mockResolvedValue({ count: 2 }), createMany: vi.fn().mockResolvedValue({ count: 2 }) },
+      journalLine: { deleteMany: vi.fn().mockResolvedValue({ count: 2 }), create: vi.fn().mockResolvedValue({}) },
       journalEntryEvent: { create: vi.fn().mockResolvedValue({}) },
     }
     const prisma = {
@@ -213,7 +213,7 @@ describe('JournalService', () => {
     const existing = storedEntry({ version: 1 })
     const tx = {
       journalEntry: { updateMany: vi.fn().mockResolvedValue({ count: 0 }), findUnique: vi.fn() },
-      journalLine: { deleteMany: vi.fn(), createMany: vi.fn() },
+      journalLine: { deleteMany: vi.fn(), create: vi.fn() },
       journalEntryEvent: { create: vi.fn() },
     }
     const prisma = {
@@ -231,10 +231,10 @@ describe('JournalService', () => {
     const entry = storedEntry()
     const claim = vi.fn().mockResolvedValue({ count: 1 })
     const deleteMany = vi.fn().mockResolvedValue({ count: 2 })
-    const createMany = vi.fn().mockResolvedValue({ count: 2 })
+    const create = vi.fn().mockResolvedValue({})
     const tx = {
       journalEntry: { updateMany: claim, findUnique: vi.fn().mockResolvedValue(entry) },
-      journalLine: { deleteMany, createMany },
+      journalLine: { deleteMany, create },
       journalEntryEvent: { create: vi.fn().mockResolvedValue({}) },
     }
     const prisma = {
@@ -253,7 +253,7 @@ describe('JournalService', () => {
       version: 1,
     })
     expect(claim.mock.invocationCallOrder[0]).toBeLessThan(deleteMany.mock.invocationCallOrder[0])
-    expect(deleteMany.mock.invocationCallOrder[0]).toBeLessThan(createMany.mock.invocationCallOrder[0])
+    expect(deleteMany.mock.invocationCallOrder[0]).toBeLessThan(create.mock.invocationCallOrder[0])
   })
 
   it('rejects a stale version on update', async () => {
