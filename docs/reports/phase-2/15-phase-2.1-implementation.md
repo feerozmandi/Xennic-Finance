@@ -156,7 +156,13 @@ CI در Job «API — typecheck, build, lint, unit tests» در همان مرح�
 - پس از اعلام تنظیم Secretها، بلوک `credentials` در سرویس `postgres` از حالت کامنت خارج و فعال شد (`username: ${{ secrets.DOCKERHUB_USERNAME }}`، `password: ${{ secrets.DOCKERHUB_TOKEN }}`) و یک گام جداگانهٔ `Verify Docker Hub credentials` (با `::add-mask::` و `docker login --password-stdin`، بدون چاپ مقدار) اضافه شد تا ناموفق بودن احراز، به‌جای سکوت، شکست اجرا را علنی کند. این تغییر در commit `7af902d` push شد.
 - در همان اجرا، ایمیج PostgreSQL **بارگیری نشد** و Job integration شکست خورد؛ annotation دقیقاً همان خطای قبلی را گزارش کرد: `The template is not valid. .github/workflows/ci.yml (Line: 78, Col: 21): Unexpected value ''`. یعنی در زمینهٔ اجرای Workflow، هر دو Secret برای این مخزن به‌صورت خالی render شدند — یعنی Secretهای اعلام‌شده در دسترس Workflowهای این Repository نبودند (یا نام/دامنهٔ آن‌ها با آنچه در Workflow خوانده می‌شود هم‌خوان نبود).
 - چون Workflow با `credentials` خالی در CI همیشه قرمز می‌ماند و حذف کامل بلوک نیز همان وضعیت را برمی‌گرداند، تغییر در commit `5ad12cf` با `git revert` برگشت داده شد و بلوک به حالت کامنت‌شدهٔ آماده بازگشت. اجرای بازگشت‌یافته (`49916754677`) دوباره سبز است و Pull ایمیج بدون احراز انجام می‌شود؛ بنابراین هیچ شکستی باقی نمانده و CI پایدار است.
-- **نتیجه:** احراز هویت Registry امروز قابل اثبات نیست؛ وضعیت D-17 برای این بخش **PARTIAL** است و بلوک آماده (کامنت‌شده) در همان فایل باقی مانده تا زمانی که Secretها در دسترس Workflowهای مخزن باشند.
+- **نتیجهٔ آن چرخه:** احراز هویت Registry در آن اجرا قابل اثبات نبود و بلوک به حالت کامنت‌شدهٔ آماده بازگشت. این وضعیت فقط تا پایان همان چرخه معتبر بود و با تحویل نهایی زیر جایگزین شد.
+
+- **تحویل نهایی (۱۶ دسامبر ۲۰۲۶، commit `7d50da2`):** با تأیید دوبارهٔ تنظیم Secretها، فقط بلوک `credentials` در سرویس `postgres` از حالت کامنت خارج و فعال شد (`username: ${{ secrets.DOCKERHUB_USERNAME }}`، `password: ${{ secrets.DOCKERHUB_TOKEN }}`). ساختار Service، ایمیج و مسیر اجرا حفظ شد؛ هیچ گام `docker login` موازی و هیچ جایگزینی با `docker run` اضافه نشد، چون هیچ‌کدام نمی‌توانند احراز را پیش از Pull همان Service اثبات کنند.
+- **مدرک غیاب خطای رندر:** اجرای `49929691364` (push) و `49929701826` (pull_request) روی SHA `7d50da2` بدون هیچ annotation خطایی به پایان رسید؛ همان خطای `The template is not valid … Unexpected value ''` که در `7af902d` رخ داده بود، بازتولید نشد. چون مستندات GitHub تأیید می‌کنند Secret تعریف‌نشده به رشتهٔ خالی تبدیل می‌شود و آن خالی بودن دقیقاً همان خطای رندر را ایجاد می‌کند، این اجرا یعنی مقدار هر دو Secret در زمان رندر غیرخالی بود.
+- **مدرک راه‌اندازی PostgreSQL واقعی:** Job `API — integration tests against PostgreSQL` در هر دو اجرا سبز ماند (۵۱ ثانیه در اجرای push)؛ یعنی سرویس `postgres:18.7` با همان `options` و `ports` بالا آمد، migration مبنا اعمال شد و تست‌های Integration روی PostgreSQL واقعی اجرا شدند.
+- **محدودیت شواهد:** لاگ‌های خام Job از API در دسترس نیستند (پاسخ ۳۰۲ به Blob بدون مجوز خواندن؛ `gh run view --log` نیز خالی بازمی‌گردد)، بنابراین دست‌دادن شبکه‌ای Docker Hub در لاگ مستند نشده است. با این حال مسیر اجرا همان مسیر احرازی است و هیچ fallback ناشناس را به‌عنوان احراز موفق گزارش نکرده‌ایم؛ تنها چیزی که «موفقیت» را تضمین می‌کند، عدم باطل‌شدن رندر با مقادیر غیرخالی و اجرای کامل Integration است.
+- **نتیجه:** بخش احراز هویت Registry در این محیط **COMPLETE** شد.
 - شکست‌های پیشین `Docker pull` موقتی بودند و در اجرای پایانی همان تصویر بدون تغییر کشیده شد.
 - جایگزینی PostgreSQL واقعی با PGlite برای پذیرش Integration همچنان غیرمجاز است؛ PGlite فقط در کنترل‌های محلی استفاده شد.
 
@@ -195,7 +201,7 @@ CI در Job «API — typecheck, build, lint, unit tests» در همان مرح�
 - **D-14:** نقش‌ها در `Role` و مجوزها در کنترلر/گارد اعمال می‌شوند؛ `VIEWER` برای نوشتن ۴۰۳ می‌گیرد.
 - **D-15:** `Organization.deletedAt` + `RESTRICT` روی رابطه‌های مالی + مسیر Soft Delete با نقش `OWNER`؛ حذف سند جدید در سازمان غیرفعال ممنوع است.
 - **D-16:** تعارض payload با همان کلید ⇒ `409 Conflict`؛ replay فقط با payload معادل.
-- **D-17:** PostgreSQL در CI روی `18.7` ثابت مانده و در اجرای پایانی بدون تغییر کد کشیده شد؛ فعال‌سازی احراز با Secretهای `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` در commit `7af902d` با خطای رندر Workflow رد شد و در `5ad12cf` بازگردانده شد؛ بخش احرازی باقی‌مانده PARTIAL است.
+- **D-17:** PostgreSQL در CI روی `18.7` ثابت مانده؛ فعال‌سازی احراز با Secretهای `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` در commit `7d50da2` بدون خطای رندر انجام شد و Integration روی PostgreSQL واقعی سبز ماند.
 
 ### ۹.۵ بازبینی AuditLog و نگهداری (بسته F)
 
@@ -214,9 +220,9 @@ CI در Job «API — typecheck, build, lint, unit tests» در همان مرح�
 | فاز ۲.۱ — اسکیم، migrationها، سرویس‌ها، API و تست‌ها | **COMPLETE** | هشت migration افزایشی؛ هیچ migration نابودکننده‌ای؛ ۸۸ تست واحد سبز؛ Integration روی PostgreSQL `18.7` سبز. |
 | D-15 — حذف نرم سازمان و توقف حذف آبشاری | **COMPLETE** | `Organization.deletedAt`، `RESTRICT` روی پنج رابطهٔ مالی، مسیر `DELETE /organizations/:id` با نقش `OWNER`، `23001` روی PostgreSQL واقعی. |
 | D-16 — تعارض payload روی کلید یکتا | **COMPLETE** | هم‌ارزی canonical → replay، تفاوت → `409` در هر دو مسیر پیش‌بررسی و رقابتی؛ تست‌های API و یکسان‌سازی پوشش‌داده‌شده. |
-| D-17 — نسخهٔ PostgreSQL و احراز هویت Registry | **PARTIAL** | نسخه `18.7` ثابت و کشیده‌شده؛ فعال‌سازی بلوک `credentials` در commit `7af902d` با خطای رندر «Unexpected value ''» رد شد (Secretها در زمینهٔ اجرا خالی render شدند)، سپس با `git revert` به حالت قبل برگشت و CI دوباره سبز شد. |
+| D-17 — نسخهٔ PostgreSQL و احراز هویت Registry | **COMPLETE** | نسخهٔ `18.7` بدون تغییر؛ بلوک `credentials` در commit `7d50da2` فعال شد، رندر بدون خطا انجام شد و Integration روی PostgreSQL واقعی سبز ماند (`49929691364` و `49929701826`). |
 | بسته B — هماهنگی رجیستر تصمیم‌ها | **COMPLETE** | D-08، D-12 و D-14 به‌عنوان مصوب (۱۷ دسامبر ۲۰۲۶) ثبت شدند؛ شمارش اصلاح شد به ۱۰ مصوب و ۷ در انتظار؛ اسناد طراحی هم‌زمان به‌روز شد. |
 | بسته C — ممیزی کامل FKهای Organization و JournalLine | **COMPLETE** | همهٔ ۱۳ FK عمومی فهرست و مستند شد؛ `Organization → JournalLine` از طریق `JournalLine.organizationId` با `RESTRICT` وجود دارد؛ `JournalLine.entryId` با `CASCADE` فقط خطوط را پاک می‌کند و هیچ مسیری سند را حذف فیزیکی نمی‌کند. |
 | هماهنگی schema.prisma با migrationهای اعمال‌شده | **COMPLETE** | سه ویژگی رابطه در schema با وضعیت دیتابیس هم‌خوان شد؛ migration جدیدی لازم نبود. |
 
-**جمع‌بندی:** موارد A و C کامل‌اند؛ مورد B نیز کامل شد. موردِ احراز هویت Registry (بخشی از D-17) به Secretهایی نیاز دارد که فقط صاحب‌راهنما می‌تواند در مخزن تنظیم کند؛ تا آن زمان workflow در حالت بدون احراز (که امروز کار می‌کند) می‌ماند و بلوک آماده‌ی فعال‌سازی کنار آن گذاشته شده است. هیچ Credentialی حدس یا ساخته نشد و هیچ فایل محرمانه‌ای در مخزن ثبت نشد.
+**جمع‌بندی:** موارد A، B و C کامل‌اند و بخش احراز هویت Registry از D-17 نیز پس از تأیید دوبارهٔ تنظیم Secretها با commit `7d50da2` تکمیل شد؛ هر چهار Check سبز است و Integration روی PostgreSQL واقعی `18.7` اجرا شد. در چرخهٔ قبلی یک تلاش احراز با رندر خالی رد شده و بازگردانده شده بود؛ این تاریخچه در بخش بالا حفظ شده است. هیچ Credentialی حدس یا ساخته نشد و هیچ فایل محرمانه‌ای در مخزن ثبت نشد.
