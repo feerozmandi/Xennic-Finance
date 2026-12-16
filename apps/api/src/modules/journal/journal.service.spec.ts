@@ -37,6 +37,11 @@ const buildService = (prisma: Record<string, unknown>) => {
 
 const actor: JournalActor = { id: 'user-1', organizationId: 'org-1', role: 'ACCOUNTANT' }
 
+const linesDto = () => [
+  { accountId: 'account-1', side: 'DEBIT', amountMinor: '125' },
+  { accountId: 'account-1', side: 'CREDIT', amountMinor: '125' },
+]
+
 describe('JournalService', () => {
   it('creates a balanced draft and records an event', async () => {
     const entry = storedEntry()
@@ -73,6 +78,27 @@ describe('JournalService', () => {
     expect(tx.journalLine.createMany).toHaveBeenCalledTimes(1)
     expect(tx.journalEntryEvent.create).toHaveBeenCalledTimes(1)
     expect(audit.record).toHaveBeenCalledTimes(1)
+  })
+
+  it('stores a date-only payload as UTC midnight and renders it as UTC', async () => {
+    const entry = storedEntry({ entryDate: new Date('2026-03-15T00:00:00.000Z') })
+    const create = vi.fn().mockResolvedValue(entry)
+    const tx = {
+      journalEntry: { create, findUnique: vi.fn().mockResolvedValue(entry) },
+      journalLine: { createMany: vi.fn().mockResolvedValue({ count: 2 }) },
+      journalEntryEvent: { create: vi.fn().mockResolvedValue({}) },
+    }
+    const prisma = { journalEntry: { findFirst: vi.fn().mockResolvedValue(null) }, $transaction: vi.fn().mockImplementation((callback) => callback(tx)) }
+    const { service } = buildService(prisma)
+
+    const result = await service.create(actor, {
+      entryDate: '2026-03-15',
+      idempotencyKey: 'date-key',
+      lines: linesDto(),
+    })
+
+    expect(create.mock.calls[0][0].data.entryDate).toEqual(new Date('2026-03-15T00:00:00.000Z'))
+    expect(result.entry.entryDate).toBe('2026-03-15T00:00:00.000Z')
   })
 
   it('replays an existing idempotency key without creating a new entry', async () => {
