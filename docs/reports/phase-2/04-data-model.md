@@ -86,7 +86,7 @@
 | `line_number` | `INTEGER` | NOT NULL، `CHECK (line_number > 0)` |
 | `account_id` | `UUID` | NOT NULL، FK → `Account(id)` |
 | `side` | enum `JournalLineSide` | NOT NULL: `DEBIT` یا `CREDIT` |
-| `amount_minor` | `NUMERIC(24,1)` | NOT NULL، `CHECK (amount_minor > 0)` |
+| `amount_minor` | `NUMERIC(24,1)` | NOT NULL، `CHECK (amount_minor > 0)`؛ واحد: یک‌دهم تومان (عدد صحیح در لایهٔ دامنه) |
 | `memo` | `TEXT` | NULL |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL |
 
