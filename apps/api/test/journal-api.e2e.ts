@@ -19,6 +19,8 @@ describe.skipIf(!hasDatabase)('journal API', () => {
   let csrfToken: string
   let otherCookie: string
   let otherCsrfToken: string
+  let ownerCookie: string
+  let ownerCsrfToken: string
   let debitAccountId: string
   let creditAccountId: string
   let createBody: (idempotencyKey: string, credit?: string) => Record<string, unknown>
@@ -83,6 +85,19 @@ describe.skipIf(!hasDatabase)('journal API', () => {
       .send({ email: `viewer-${otherOrganizationId}@example.test`, password: loginValue })
     otherCookie = cookieHeader(otherLogin.headers)
     otherCsrfToken = String(assertJsonBody(otherLogin).csrfToken)
+
+    await seedUser(context.prisma, {
+      organizationId,
+      email: `owner-${organizationId}@example.test`,
+      displayName: 'صاحب‌راهنما',
+      role: 'OWNER',
+      password: loginValue,
+    })
+    const ownerLogin = await context.http
+      .post('/api/v1/auth/login')
+      .send({ email: `owner-${organizationId}@example.test`, password: loginValue })
+    ownerCookie = cookieHeader(ownerLogin.headers)
+    ownerCsrfToken = String(assertJsonBody(ownerLogin).csrfToken)
   })
 
   afterAll(async () => {
@@ -204,27 +219,42 @@ describe.skipIf(!hasDatabase)('journal API', () => {
     expect(events).toBe(1)
   })
 
-  it('replays the original entry when the same key is reused with a different payload', async () => {
+  it('rejects a reused key whose payload differs', async () => {
     const key = `conflict-${randomUUID()}`
     const first = await context.http
       .post(api(''))
       .set('Cookie', cookie)
       .set('x-csrf-token', csrfToken)
       .send(createBody(key))
-    const second = await context.http
-      .post(api(''))
-      .set('Cookie', cookie)
-      .set('x-csrf-token', csrfToken)
-      .send({ ...createBody(key), description: 'پرداخت متفاوت' })
-
     expect(first.status).toBe(201)
-    expect(second.status).toBe(201)
     const firstBody = assertJsonBody(first)
-    const secondBody = assertJsonBody(second)
-    expect(secondBody.replayed).toBe(true)
-    expect(secondBody.entry.id).toBe(firstBody.entry.id)
-    expect(secondBody.entry.description).toBe('انفرادی')
+
+    const variants = [
+      { ...createBody(key), description: 'پرداخت متفاوت' },
+      { ...createBody(key), entryDate: '2026-03-16' },
+      { ...createBody(key), lines: [{ ...createBody(key).lines[0], accountId: creditAccountId }, { ...createBody(key).lines[1] }] },
+      {
+        ...createBody(key),
+        lines: [
+          { ...createBody(key).lines[0], amountMinor: '13' },
+          { ...createBody(key).lines[1], amountMinor: '13' },
+        ],
+      },
+    ]
+
+    for (const variant of variants) {
+      const response = await context.http
+        .post(api(''))
+        .set('Cookie', cookie)
+        .set('x-csrf-token', csrfToken)
+        .send(variant)
+      expect(response.status, JSON.stringify(variant)).toBe(409)
+    }
+
+    const stored = await context.prisma.journalEntry.findUnique({ where: { id: firstBody.entry.id } })
+    expect(stored?.description).toBe('انفرادی')
     expect(await context.prisma.journalEntry.count({ where: { organizationId } })).toBe(1)
+    expect(await context.prisma.journalEntryEvent.count({ where: { entryId: firstBody.entry.id } })).toBe(1)
   })
 
   it('does not treat a trailing-zero amount as the same canonical value', async () => {
@@ -261,6 +291,33 @@ describe.skipIf(!hasDatabase)('journal API', () => {
       .set('x-csrf-token', otherCsrfToken)
       .send(createBody(`viewer-${randomUUID()}`))
     expect(response.status).toBe(403)
+  })
+
+  it('deactivates an organization without removing its history', async () => {
+    const created = await context.http
+      .post(api(''))
+      .set('Cookie', cookie)
+      .set('x-csrf-token', csrfToken)
+      .send(createBody(`retained-${randomUUID()}`))
+    const entryId = String(assertJsonBody(created).entry.id)
+
+    const deactivated = await context.http
+      .delete(`/api/v1/organizations/${organizationId}`)
+      .set('Cookie', ownerCookie)
+      .set('x-csrf-token', ownerCsrfToken)
+      .send({ reason: 'آزمایش نهایی' })
+    expect(deactivated.status).toBe(200)
+
+    const blocked = await context.http
+      .post(api(''))
+      .set('Cookie', cookie)
+      .set('x-csrf-token', csrfToken)
+      .send(createBody(`after-deactivation-${randomUUID()}`))
+    expect(blocked.status).toBe(409)
+
+    const history = await context.http.get(api(`/${entryId}`)).set('Cookie', cookie)
+    expect(history.status).toBe(200)
+    expect(await context.prisma.journalEntry.count({ where: { organizationId } })).toBe(1)
   })
 
   it('requires the CSRF header for state-changing requests', async () => {

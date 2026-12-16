@@ -62,7 +62,9 @@ export async function cleanupOrganization(organizationId: string): Promise<void>
     await prisma.auditLog.deleteMany({ where: { organizationId } })
     await prisma.session.deleteMany({ where: { user: { organizationId } } })
     await prisma.user.deleteMany({ where: { organizationId } })
-    await prisma.organization.deleteMany({ where: { id: organizationId } })
+    // D-15: financial relations are RESTRICT, so cleanup deactivates the
+    // organization instead of deleting it; its ledger rows are retained.
+    await prisma.organization.update({ where: { id: organizationId }, data: { deletedAt: new Date() } })
   } finally {
     await prisma.close()
   }

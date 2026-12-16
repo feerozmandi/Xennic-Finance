@@ -178,7 +178,10 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
 
     await expectSqlState(insertLineRaw(context.prisma, otherOrganizationId, entryId, accountId), '23514')
 
-    await context.prisma.organization.delete({ where: { id: otherOrganizationId } })
+    await context.prisma.organization.update({
+      where: { id: otherOrganizationId },
+      data: { deletedAt: new Date() },
+    })
   })
 
   it('rejects a line whose organization differs from the account', async () => {
@@ -200,7 +203,10 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
 
     await expectSqlState(insertLineRaw(context.prisma, organizationId, entryId, otherAccount.id), '23514')
 
-    await context.prisma.organization.delete({ where: { id: otherOrganizationId } })
+    await context.prisma.organization.update({
+      where: { id: otherOrganizationId },
+      data: { deletedAt: new Date() },
+    })
   })
 
   it('rejects a line that references a missing entry', async () => {
@@ -210,6 +216,40 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
   it('rejects a line that references a missing account', async () => {
     const entryId = await createEntry(organizationId, `missing-account-${randomUUID()}`)
     await expectSqlState(insertLineRaw(context.prisma, organizationId, entryId, randomUUID()), '23514')
+  })
+
+  it('refuses to delete an organization that owns ledger rows', async () => {
+    const otherOrganizationId = randomUUID()
+    await context.prisma.organization.create({
+      data: { id: otherOrganizationId, name: 'حذف‌ناپذیر', legalName: 'حذف‌ناپذیر' },
+    })
+    const otherAccount = await context.prisma.account.create({
+      data: {
+        id: randomUUID(),
+        organizationId: otherOrganizationId,
+        code: '1000',
+        name: 'صندوق',
+        type: 'ASSET',
+        normalBalance: 'DEBIT',
+      },
+    })
+    const entryId = await createEntry(otherOrganizationId, `retention-${randomUUID()}`)
+    await createBalancedPair(otherOrganizationId, entryId, otherAccount.id)
+
+    await expectSqlState(
+      context.prisma.$executeRawUnsafe('DELETE FROM "Organization" WHERE "id" = $1', otherOrganizationId),
+      '23001',
+    )
+    expect(await context.prisma.journalEntry.count({ where: { id: entryId } })).toBe(1)
+    expect(await context.prisma.journalLine.count({ where: { entryId } })).toBe(2)
+
+    // Soft delete keeps the ledger intact and blocks nothing that reads history.
+    await context.prisma.organization.update({
+      where: { id: otherOrganizationId },
+      data: { deletedAt: new Date() },
+    })
+    expect(await context.prisma.journalEntry.count({ where: { id: entryId } })).toBe(1)
+    expect(await context.prisma.journalLine.count({ where: { entryId } })).toBe(2)
   })
 
   it('rejects update and delete of lines on a posted entry', async () => {
