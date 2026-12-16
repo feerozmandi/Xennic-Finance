@@ -8,12 +8,14 @@ import { validationPipe } from './common/validation.pipe.js'
 import { HealthModule } from './modules/health/health.module.js'
 import { AuthModule } from './modules/auth/auth.module.js'
 import { UsersModule } from './modules/users/users.module.js'
+import { JournalModule } from './modules/journal/journal.module.js'
 
 @Module({
   imports: [
     HealthModule,
     AuthModule,
     UsersModule,
+    JournalModule,
   ],
   providers: [
     { provide: APP_PIPE, useValue: validationPipe },
