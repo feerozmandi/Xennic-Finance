@@ -69,15 +69,14 @@ jobs:
     services:
       postgres:
         image: postgres:18.7
-        # D-17 (registry authentication): when the repository secrets
-        # DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are configured, uncomment the
-        # block below so the runner authenticates before pulling the pinned
-        # image. Empty values are rejected by GitHub Actions at template time,
-        # so the block stays commented until both secrets exist; without them
-        # the runner pulls anonymously, which currently succeeds.
-        # credentials:
-        #   username: ${{ secrets.DOCKERHUB_USERNAME }}
-        #   password: ${{ secrets.DOCKERHUB_TOKEN }}
+        # D-17 (registry authentication): the runner logs in with these
+        # repository secrets before it pulls the pinned image, so the pull
+        # travels over an authenticated Docker Hub session instead of relying
+        # on anonymous pulls. The values themselves are never written to the
+        # workflow, the repository or any log line.
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_USER: xennic_app
           POSTGRES_PASSWORD: replace-me-ci
@@ -90,6 +89,12 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     steps:
+      - name: Verify Docker Hub credentials
+        run: |
+          echo "::add-mask::${{ secrets.DOCKERHUB_TOKEN }}"
+          echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login --username "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin
+          docker logout
+          echo "Docker Hub login succeeded"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
