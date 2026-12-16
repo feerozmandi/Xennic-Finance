@@ -26,10 +26,10 @@ model Organization {
   users     User[]
   auditLogs AuditLog[]
 
-  accounts           Account[] @relation(fields: [id], references: [id], onDelete: Restrict)
-  journalEntries     JournalEntry[] @relation(fields: [id], references: [id], onDelete: Restrict)
-  accountingPeriods  AccountingPeriod[] @relation(fields: [id], references: [id], onDelete: Restrict)
-  journalEntryEvents JournalEntryEvent[] @relation(fields: [id], references: [id], onDelete: Restrict)
+  accounts           Account[]
+  journalEntries     JournalEntry[]
+  accountingPeriods  AccountingPeriod[]
+  journalEntryEvents JournalEntryEvent[]
 }
 
 model User {
