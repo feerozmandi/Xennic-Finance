@@ -9,18 +9,40 @@ import {
 
 type ConstraintError = { code?: string; message?: string }
 
+const errorCode = (error: unknown): string | undefined =>
+  typeof error === 'object' && error !== null ? (error as ConstraintError).code : undefined
+
+const sqlState = (error: unknown): string | undefined =>
+  typeof error === 'object' && error !== null
+    ? (error as { meta?: { code?: string } }).meta?.code
+    : undefined
+
+/**
+ * A rejected statement. Prisma maps foreign keys to P2003 and raw SQLSTATE
+ * 23514 (a CHECK raised by a trigger) to P2023 with `meta.code` = 23514;
+ * neither is exposed as `error.code === '23514'`.
+ */
 const expectConstraintViolation = async (operation: Promise<unknown>): Promise<void> => {
   try {
     await operation
   } catch (error) {
-    expect(isConstraintViolation(error)).toBe(true)
+    const code = errorCode(error)
+    expect(code === 'P2003' || code === 'P2023' || code === '23514').toBe(true)
     return
   }
   throw new Error('انتظار بود عملیات توسط تریگر پایگاه داده رد شود')
 }
 
-const isConstraintViolation = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && (error as ConstraintError).code === '23514'
+/** Asserts the rejection came from a trigger (SQLSTATE 23514), not an FK. */
+const expectTriggerViolation = async (operation: Promise<unknown>): Promise<void> => {
+  try {
+    await operation
+  } catch (error) {
+    expect(sqlState(error)).toBe('23514')
+    return
+  }
+  throw new Error('انتظار بود تریگر سازمان خط را رد کند')
+}
 
 const decimal = (value: string) => new Prisma.Decimal(value)
 
@@ -125,7 +147,7 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     })
     const entryId = await createEntry(organizationId, `cross-entry-${randomUUID()}`)
 
-    await expectConstraintViolation(createLine(otherOrganizationId, entryId, accountId, 'DEBIT', '125'))
+    await expectTriggerViolation(createLine(otherOrganizationId, entryId, accountId, 'DEBIT', '125'))
 
     await context.prisma.organization.delete({ where: { id: otherOrganizationId } })
   })
@@ -147,7 +169,7 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     })
     const entryId = await createEntry(organizationId, `cross-account-${randomUUID()}`)
 
-    await expectConstraintViolation(createLine(organizationId, entryId, otherAccount.id, 'DEBIT', '125'))
+    await expectTriggerViolation(createLine(organizationId, entryId, otherAccount.id, 'DEBIT', '125'))
 
     await context.prisma.organization.delete({ where: { id: otherOrganizationId } })
   })
