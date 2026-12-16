@@ -19,18 +19,22 @@
 - **D-12:** جدول `JournalEntryEvent` برای تاریخچهٔ وضعیت، ثبت اتمیک رویداد در همان تراکنش تغییر، و حذف منطقی (`deletedAt`) بدون حذف فیزیکی.
 - **D-14:** چهار نقش `OWNER`/`ADMIN`/`ACCOUNTANT`/`VIEWER` با اصل Deny by Default؛ مجوزها در لایهٔ سرور اعمال می‌شوند.
 - **D-08:** الگوریتم تقویم شمسی (سال کبیسه، طول اسفند، مرزهای سال) در ماژول `src/accounting/calendar.ts` پیاده شده است.
+- **D-15 (تصمیم مالک، ۱۷ دسامبر ۲۰۲۶):** `Organization.deletedAt` برای Soft Delete افزوده شد؛ رابطه‌های مالی به `RESTRICT` تغییر کردند و `JournalEntryEvent.entryId` نیز `RESTRICT` شد تا رویدادها با حذف سند از بین نروند.
+- **D-16 (تصمیم مالک، ۱۷ دسامبر ۲۰۲۶):** تکرار `idempotency_key` با payload متفاوت، `409 Conflict` می‌دهد؛ replay فقط با payload معادل canonical انجام می‌شود.
+- **D-17 (تصمیم مالک، ۱۷ دسامبر ۲۰۲۶):** PostgreSQL در CI روی `18.7` می‌ماند؛ احراز هویت Registry از Secretهای GitHub مورد نیاز است.
 
 ## ۳. مدل داده
 
 جدول‌های جدید در `public`:
 
 - `Account` — کد حساب، نام، نوع (دارایی/بدهی/سرمایه/درآمد/هزینه)، `normalBalance`، فعال‌بودن، سلسله‌مراتب اختیاری.
+- `Organization` — به‌علاوهٔ `deletedAt` (nullable) برای Soft Delete؛ سازمان غیرفعال همچنان در تاریخچه حاضر است.
 - `JournalEntry` — `status` با enum `DRAFT/POSTED/VOID`، `entryDate`، `idempotencyKey`، `version`، `deletedAt`، `reversalOfEntryId` (برای آینده).
 - `JournalLine` — `side` (DEBIT/CREDIT)، `amountMinor` با `NUMERIC(24,0)` و `CHECK (amount_minor > 0)`، `organizationId` تکراری برای پرس‌وجو و تریگر هم‌ارزی.
 - `AccountingPeriod` — `fiscalYear`، `number`، `startDate`، `endDate`، وضعیت OPEN/CLOSED.
 - `JournalEntryEvent` — `eventType`، `actorUserId`، `beforeState`/`afterState`، `reason`، `correlationId`.
 
-Constraintها و ایندکس‌ها شامل یکتا بودن `(organization_id, idempotency_key)`، یکتا بودن `(organization_id, code)` برای حساب‌ها، یکتا بودن `(organization_id, fiscal_year, number)` برای دوره‌ها، و ایندکس‌های پرس‌وجویی است.
+Constraintها و ایندکس‌ها شامل یکتا بودن `(organization_id, idempotency_key)`، یکتا بودن `(organization_id, code)` برای حساب‌ها، یکتا بودن `(organization_id, fiscal_year, number)` برای دوره‌ها، و ایندکس‌های پرس‌وجویی است. پس از تصمیم D-15، رابطه‌های `Organization → JournalEntry`، `Organization → JournalLine`، `Organization → JournalEntryEvent`، `Organization → AccountingPeriod` و `Organization → Account` در سطح دیتابیس `RESTRICT` هستند؛ `JournalEntryEvent.entryId` نیز `RESTRICT` است و `JournalLine.entryId` فقط برای خطوط سند مادر `CASCADE` می‌ماند.
 
 ## ۴. تریگرهای پایگاه داده
 
@@ -44,7 +48,8 @@ Constraintها و ایندکس‌ها شامل یکتا بودن `(organization_
 - `src/accounting/money.ts`: پارسر سخت‌گیرانهٔ مبلغ (حداکثر یک رقم اعشاری، رد جداکننده‌های هزارگانی، رد نماد علمی، رد صفر و منفی، سقف `MAX_MINOR_UNITS`) و قالب‌بندی رشته‌ای.
 - `src/accounting/calendar.ts`: تشخیص سال کبیسه، طول اسفند، مرزهای سال و عملیات افزودن ماه.
 - `src/accounting/journal.ts`: اعتبارسنجی خط (مبلغ bigint و مثبت، سمت معتبر، سقف) و اعتبارسنجی سند (حداقل یک خط، تعادل بدهکار/بستانکار).
-- `JournalService`: ایجاد با بازگشت همان رکورد در تکرار کلید یکتا، ویرایش با `version` و بررسی ۴۰۹ در تداخل، حذف منطقی، بازیابی، فهرست‌کردن با صفحه‌بندی.
+- `JournalService`: ایجاد با replay هنگام تکرار کلید یکتا با payload معادل و `409 Conflict` هنگام تعارض payload (D-16)؛ ویرایش با `version` و بررسی ۴۰۹ در تداخل، حذف منطقی، بازیابی، فهرست‌کردن با صفحه‌بندی؛ سازمان غیرفعال توسط `deletedAt` مسدود می‌شود.
+- `OrganizationsService`: غیرفعال‌سازی منطقی سازمان با `deletedAt` و ثبت رویداد در `AuditLog`؛ سابقهٔ مالی حذف نمی‌شود.
 - رویدادها (`CREATED`، `UPDATED`، `SOFT_DELETED`، `RESTORED`) در همان تراکنش سند ثبت می‌شوند.
 
 ## ۶. API
@@ -55,26 +60,27 @@ Constraintها و ایندکس‌ها شامل یکتا بودن `(organization_
 - `PATCH /journal/:id` — ویرایش با `version` و خطوط جدید.
 - `DELETE /journal/:id` — حذف منطقی با `version`.
 - `POST /journal/:id/restore` — بازیابی با `version`.
+- `DELETE /organizations/:id` — غیرفعال‌سازی منطقی سازمان (فقط `OWNER`)؛ سابقهٔ مالی حفظ می‌شود و ایجاد سند جدید در سازمان غیرفعال ممنوع است.
 
-مسیرهای نوشتن فقط برای `ACCOUNTANT`، `ADMIN` و `OWNER` و مسیرهای خواندن برای `VIEWER` و سه نقش دیگر باز است؛ کنترل در `RolesGuard` و سمت سرور اعمال می‌شود. هیچ endpoint برای `POSTED`، بستن دوره یا قطعی‌سازی وجود ندارد.
+مسیرهای نوشتن دفتر روزنامه فقط برای `ACCOUNTANT`، `ADMIN` و `OWNER` و مسیرهای خواندن برای `VIEWER` و سه نقش دیگر باز است؛ کنترل در `RolesGuard` و سمت سرور اعمال می‌شود. غیرفعال‌سازی سازمان فقط برای `OWNER` مجاز است. هیچ endpoint برای `POSTED`، بستن دوره، قطعی‌سازی یا حذف فیزیکی سابقهٔ مالی وجود ندارد.
 
 ## ۷. تست‌ها
 
 - `src/accounting/money.spec.ts` — پارسر، رندر و سقف مبلغ.
 - `src/accounting/calendar.spec.ts` — سال کبیسه، طول اسفند، مرزهای سال، پیوستن سال‌های پشت‌سرهم، round-trip تاریخ و تثبیت مرزهای Esfand به نیمه‌شب UTC.
 - `src/accounting/journal.spec.ts` — اعتبارسنجی خط و تعادل سند.
-- `src/modules/journal/journal.service.spec.ts` — ایجاد، replay کلید یکتا، رد سند ناقص، تداخل نسخه، نبود سند در سازمان دیگر.
+- `src/modules/journal/journal.service.spec.ts` — ایجاد، replay با payload معادل، `409` هنگام تعارض payload، رد مبلغ با بیش از یک رقم اعشاری، مسدودسازی سازمان غیرفعال، رد سند ناقص، تداخل نسخه، نبود سند در سازمان دیگر.
 -
-- `test/journal-api.e2e.ts` — آزمون‌های API روی پایگاه واقعی: ساخت با `YYYY-MM-DD`، replay کلید یکتا بدون سند تکراری، جداسازی سازمان‌ها (۴۰۴ برای سند سازمان دیگر)، ۴۰۹ برای نسخه ناسازگار، ۴۰۰ برای پیام نامتعادل، ۴۰۳ برای VIEWER و ۴۰۱ بدون هدر CSRF. دو آزمون هم‌زمان (Concurrency) نیز دارد: دو PATCH موازی با یک `version` باید دقیقاً یکی ۲۰۰ و یکی ۴۰۹ بدهند، و دو POST موازی با یک کلید یکتا باید یک سند و یک نشانهٔ replay تولید کنند.
-- `test/journal.e2e.ts` — آزمون‌های Constraint روی PostgreSQL واقعی: پذیرش جفت خط متعادل، رد سند ناقتصادی در لحظهٔ Commit، رد خطِ بین‌سازمانی (در برابر سند و در برابر حساب)، رد مرجع ناموجود، رد UPDATE و DELETE روی خطوط سند پست‌شده، رد UPDATE و DELETE روی خود سند پست‌شده، و حذف منطقی بدون پاک‌شدن ردیف. این فایل در CI (Job integration با PostgreSQL) اجرا می‌شود و در محیط محلی بدون پایگاه‌داده واقعی رد می‌شود.
+- `test/journal-api.e2e.ts` — آزمون‌های API روی پایگاه واقعی: ساخت با `YYYY-MM-DD`، replay کلید یکتا بدون سند تکراری، جداسازی سازمان‌ها (۴۰۴ برای سند سازمان دیگر)، ۴۰۹ برای نسخه ناسازگار، ۴۰۰ برای پیام نامتعادل، ۴۰۳ برای VIEWER و ۴۰۱ بدون هدر CSRF. چهار واریانت payload (توضیح، تاریخ، حساب، مبلغ) با یک کلید یکتا باید `409` بدهند و سند اصلی را تغییر ندهد. دو آزمون هم‌زمان (Concurrency) نیز دارد: دو PATCH موازی با یک `version` باید دقیقاً یکی ۲۰۰ و یکی ۴۰۹ بدهند و فقط یک رویداد `UPDATED` تولید کنند، و دو POST موازی با یک کلید یکتا باید یک سند و یک نشانهٔ replay تولید کنند. یک آزمون Soft Delete سازمان نیز دارد: پس از غیرفعال‌سازی، ایجاد سند جدید `409` و خواندن تاریخچه همچنان `200` می‌دهد.
+- `test/journal.e2e.ts` — آزمون‌های Constraint روی PostgreSQL واقعی: پذیرش جفت خط متعادل، رد سند ناقتصادی در لحظهٔ Commit، رد خطِ بین‌سازمانی (در برابر سند و در برابر حساب)، رد مرجع ناموجود، رد UPDATE و DELETE روی خطوط سند پست‌شده، رد UPDATE و DELETE روی خود سند پست‌شده، حذف منطقی بدون پاک‌شدن ردیف، و رد حذف سازمان دارای سابقه (`23001`) همراه با باقی‌ماندن سند و خطوط پس از Soft Delete. این فایل در CI (Job integration با PostgreSQL) اجرا می‌شود و در محیط محلی بدون پایگاه‌داده واقعی رد می‌شود.
 
 ### نتیجهٔ اجراها در محیط محلی
 
 | کنترل | نتیجه |
 | --- | --- |
-| تست‌های واحد (`vitest`) | ۱۴ فایل، ۸۴ تست — **همهٔ ۸۴ پاس** (شامل ۲۳ تست جدید حسابداری و سرویس) |
+| تست‌های واحد (`vitest`) | ۱۴ فایل، ۸۸ تست — **همهٔ ۸۸ پاس** (شامل تست‌های جدید D-15/D-16 در سرویس حسابداری) |
 | Lint (`eslint`) | **پاس**، بدون هشدار |
-| Typecheck (`tsc --noEmit`) | اجرا نشد — موتور Prisma در دسترس نیست و کلاینت تولیدشدهٔ مخزن پیش از افزودن enumهای جدید ساخته شده است |
+| Typecheck (`tsc --noEmit`) | فقط خطاهای مربوط به کلاینت تولیدشدهٔ قدیمی گزارش می‌شود (نشان‌گر `deletedAt` و رابطه‌های جدید نیز در آن کلاینت نیست)؛ اجرای واقعی در CI پس از `prisma generate` انجام می‌شود |
 | Build (`nest build`) | اجرا نشد، به همان دلیل Typecheck |
 | Migration روی PostgreSQL واقعی | در این محیط اجرا نشد (هیچ نمونهٔ PostgreSQL محلی در دسترس نیست)؛ اجرای پاک‌سازی‌شده (clean) در Job integration با PostgreSQL 18.7 و آزمون‌های `test/journal.e2e.ts` ارائه شده است |
 
@@ -82,7 +88,7 @@ Constraintها و ایندکس‌ها شامل یکتا بودن `(organization_
 
 - موتور Prisma در این محیط آفلاین قابل دانلود نیست (`binaries.prisma.sh` در دسترس نیست)؛ `prisma generate` با خطای شبکه شکست خورد. کلاینت تولیدشدهٔ موجود در مخزن، پیش از افزودن enumهای جدید (`JournalEntryStatus`، `JournalLineSide`، `AccountType`، `PeriodStatus`) ساخته شده است.
 - اجرای `tsc --noEmit` اکنون ممکن است، اما تنها خطاهایی را گزارش می‌کند که به کلاینت تولیدشدهٔ قدیمی اشاره دارند (`Property 'journalEntry' does not exist on type 'PrismaService'` و هم‌اکنشی‌ها)؛ این خطاها با `prisma generate` در CI از بین می‌روند و با ویرایش دستی کلاینت حل نمی‌شوند.
-- در این محیط، `prisma generate --no-engine` نیز به دانلود `schema-engine.gz.sha256` نیاز دارد و با خطای شبکه شکست می‌خورد. در CI، مرحلهٔ `Generate Prisma Client` پیش از Typecheck، Build و تست‌ها اجرا می‌شود و پس از تولید کلاینت، کد با مدل‌های تازه‌افزوده سازگار خواهد بود. این محدودیت محیطی است، نه شکست کنترل کیفیت؛ ادعای پاس شدن Typecheck یا Build در این گزارش ثبت نمی‌شود.
+- در این محیط، `prisma generate --no-engine` نیز به دانلود `schema-engine.gz.sha256` نیاز دارد و با خطای شبکه شکست می‌خورد؛ بنابراین تغییر `deletedAt` روی `Organization` در کلاینت تولیدشدهٔ مخزن بازنمایی نمی‌شود و خطاهای `Property 'deletedAt' does not exist` در `tsc` محلی همین را تأیید می‌کنند. در CI، مرحلهٔ `Generate Prisma Client` پیش از Typecheck، Build و تست‌ها اجرا می‌شود و پس از تولید کلاینت، کد با مدل‌های تازه‌افزوده سازگار خواهد بود. این محدودیت محیطی است، نه شکست کنترل کیفیت؛ ادعای پاس شدن Typecheck یا Build در این گزارش ثبت نمی‌شود.
 - تست‌های واحد ماژول‌های محض اجرا و گزارش شدند؛ ادعای پاس شدن تست‌هایی که اجرا نشده‌اند ثبت نشده است.
 
 
@@ -127,28 +133,41 @@ CI در Job «API — typecheck, build, lint, unit tests» در همان مرح�
 
 Job `API — typecheck, build, lint, unit tests` در اجرای آخر سبز شد: `prisma generate` با چهار فیلد برعکس تازه‌افزوده، سپس `tsc`، `nest build`، `eslint` و `vitest` (۸۴ تست) بدون خطا پایان یافت. `Web` و `Secret scan` نیز سبزند. Job یکپارچه‌سازی PostgreSQL در هر اجرای اخیر در مرحلهٔ `Docker pull` با `exit code 1` متوقف شد؛ چون ایمیج `postgres:18.7` از این محیط در دسترس نیست، تست‌های یکپارچه‌سازی در CI اجرا نشدند. بنابراین وضعیت کلی رضایت‌بخش نیست و ادامهٔ کار به رفع این مانع زیرساختی وابسته است.
 
-### ۹.۴.۴ بازبینی حذف سازمان و نگهداری سوابق (بسته D)
+### ۹.۴.۴ اجرای D-15: Soft Delete سازمان و توقف حذف آبشاری (تصمیم مالک، ۱۷ دسامبر ۲۰۲۶)
 
-- **رابطه‌های خارجی:** در migration مبنا، `Organization → JournalEntry`، `Organization → JournalLine` و `Organization → JournalEntryEvent` همه `ON DELETE CASCADE` هستند. `JournalLine.accountId` نیز `RESTRICT` است و `JournalLine.entryId` به سند مادر `CASCADE` دارد. در سطح Prisma هیچ متدی برای حذف سند وجود ندارد؛ حذف در برنامه فقط منطقی (`deletedAt`) است.
-- **مسیرهای حذف:** از API هیچ مسیری وجود ندارد. حذف فیزیکی فقط از طریق کوئری مستقیم روی `Organization` (یا یک endpoint آیندهٔ مدیریت سازمان‌ها) ممکن است. در تست‌ها، `cleanupOrganization` عمداً سازمان را حذف می‌کند و به همین دلیل cascade را تحریک می‌کند.
-- **اثبات خطر:** با PGlite، حذف یک سازمان دارای یک پیش‌نویس و دو خط، `DELETE` را با موفقیت انجام داد و `JournalEntry` و `JournalLine` را برداشت (`entries left = 0`). همان آزمایش با `ON DELETE RESTRICT` در یک دیتابیس آزمایشی جدا، `DELETE` را با SQLSTATE `23001` رد می‌کند. بنابراین سیاست فعلی با هدف D-12 («حذف خودکار سوابق مالی ممنوع») ناسازگار است، هرچند در مسیر عادی کاربر قابل دسترسی نیست.
-- **گزینه‌های اصلاحی (فقط پیشنهاد، بدون اعمال):**
-  1. تبدیل رابطه‌های `Organization → JournalEntry` و `Organization → JournalLine` به `RESTRICT`/`NO ACTION`؛
-  2. افزودن ستون `deletedAt` به `Organization` و تبدیل حذف به غیرفعال‌سازی منطقی؛
-  3. ممنوعیت حذف سند توسط `JournalEntryEvent` با `RESTRICT` روی `JournalEntryEvent.entryId`؛
-  4. مسیر مدیریتی کنترل‌شدهٔ حذف سازمان فقط پس از اثبات «بدون سابقهٔ مالی».
-- **پیشنهاد Migration افزایشی (نه اجرا):** یک migration جدید که ابتدا constraintهای CASCADE را حذف و با `NOT VALID` بازنویسی، سپس در پایان `VALIDATE CONSTRAINT` انجام دهد؛ همراه با ستون `Organization.deletedAt` و یک دیدگاه `Organization_deleted_org_idx`. این migration عمداً **نشت**‌افتاده نیست و تا تصویب مالک اجرا نمی‌شود.
-- **سؤال به مالک:** «آیا حذف فیزیکی یک Organization باید با حذف تاریخچهٔ مالی‌اش همراه باشد یا نه؟ اگر نه، آیا رابطه‌ها باید `RESTRICT` شوند و حذف سازمان به «غیرفعال‌سازی منطقی» تغییر کند؟»
+- **تصمیم:** حذف فیزیکی سازمان دارای سابقهٔ حسابداری ممنوع؛ غیرفعال‌سازی با `deletedAt`؛ روابط مالی با `RESTRICT`/`NO ACTION`.
+- **Migration افزایشی:** `20261216030000_organization_soft_delete_and_ledger_retention` — افزودن `Organization.deletedAt` (nullable، بدون بازنویسی داده)، سپس حذف و بازسازی FKهای مالی به‌صورت `RESTRICT` و `JournalEntryEvent.entryId` نیز `RESTRICT`. تغییر `AuditLog` با یک بلوک `DO` محافظت‌شده انجام می‌شود تا روی دیتابیسی که جدول آن در migration مبنا ساخته نشده باشد نیز قابل اجرا بماند. `JournalLine.entryId` عمداً `CASCADE` می‌ماند: خطوط فقط در پی سند مادر پاک می‌شوند و سرویس هیچ‌وقت سند را حذف فیزیکی نمی‌کند.
+- **Trigger:** هیچ trigger تغییر نکرد؛ فقط constraintها بازنویسی شدند.
+- **مسیر Soft Delete:** `DELETE /api/v1/organizations/:id` با نقش `OWNER`؛ سرویس `OrganizationsService.softDelete` مقدار `deletedAt` را می‌نویسد و رویداد `organization.soft_deleted` در `AuditLog` ثبت می‌کند.
+- **مسدودسازی سند جدید:** `JournalService.create` پیش از هر کاری سازمان را می‌خواند و اگر `deletedAt` غیرخالی باشد، `409 Conflict` برمی‌گرداند.
+- **اثبات روی موتور واقعی:** با PGlite، حذف سازمان دارای پیش‌نویس، خطوط و رویداد، `23001` رد شد؛ حذف همان سند (که یک رویداد دارد) نیز `23001` رد شد؛ Soft Delete با `UPDATE` پایدار ماند و سه نوع سابقه بدون تغییر باقی ماند. سازمانی بدون سابقه قابل حذف بود. (PGlite نسخهٔ ۱۷ است و جایگزین اجرای واقعی PostgreSQL نمی‌شود.)
+- **پیامد تست:** `cleanupOrganization` دیگر نمی‌تواند سازمان را حذف کند؛ پاک‌سازی محیط تست باید با `UPDATE ... SET deletedAt` انجام شود تا سابقه حفظ بماند.
 
-### ۹.۴.۵ کنترل مجدد تصمیم‌های مصوب (بسته E)
+### ۹.۴.۵ اجرای D-16: تعارض payload روی idempotency key
+
+- **پیاده‌سازی:** `JournalService.create` پس از نرمال‌سازی خطوط و اعتبارسنجی، یک fingerprint قطعی از `(entryDate, description, lines)` را می‌سازد؛ خطوط مرتب و با مقدار به‌صورت `bigint` مقایسه می‌شوند. سند موجود با fingerprint برابر → `replayed: true`؛ وگرنه `409 Conflict`. مسیر رقابت Unique Constraint همان مقایسه را انجام می‌دهد.
+- **مستندات:** در `07-owner-approval-register.md` ثبت شد؛ ADR-0016 جدید افزوده شد.
+- **تست‌ها:** در `journal-api.e2e.ts` چهار واریانت (توضیح، تاریخ، حساب، مبلغ) برای یک کلید با انتظار `409`، به‌علاوهٔ بررسی پایداری سند و تعداد رویدادها پس از تعارض اضافه شد. این تست‌ها روی PostgreSQL واقعی اجرا نشدند.
+
+### ۹.۴.۶ اجرای D-17: PostgreSQL و احراز هویت Registry
+
+- نسخهٔ `postgres:18.7` در `.github/workflows/ci.yml` و `docker-compose.test.yml` تغییر نکرده است.
+- برای Pull، GitHub Actions به اطلاعات اعتباری نیاز دارد. دسترسی API به فهرست Secretهای مخزن با مجوز موجود `403 Resource not accessible by integration` برگشت؛ بنابراین وجود Secretها تأیید نشد.
+- نام Secretهای پیشنهادی: `DOCKERHUB_USERNAME` و `DOCKERHUB_TOKEN` (یا Personal Access Token با دسترسی خواندن به تصاویر عمومی). مقدار هر Secret در این گزارش ثبت نمی‌شود و هیچ Credential در کد افزوده نشد.
+- تا زمان توفیق Pull، اجرای واقعی PostgreSQL در CI ممکن نیست.
+
+### ۹.۴.۷ کنترل مجدد تصمیم‌های مصوب (بسته E)
 
 - **D-01:** فقط `DRAFT`؛ `POSTED`/`VOID` در enum وجود دارند اما هیچ مسیر کدی آن‌ها را تنظیم نمی‌کند. `POST /journal` فقط سند ایجاد می‌کند، `PATCH` فقط روی `DRAFT` مجاز است و `DELETE`/`restore` فقط حذف/بازگردانی منطقی‌اند. هیچ endpoint یا متد FINALIZE/CLOSE وجود ندارد.
 - **D-02:** `amountMinor` با `NUMERIC(24,0)` و پارسر سخت‌گیرانهٔ `bigint`؛ مپر رشته‌ای در `prisma-money.ts`؛ هیچ محاسبهٔ شناور نداریم.
 - **D-07:** همهٔ جداول جدید در `public` هستند.
 - **D-08:** تقویم شمسی در `calendar.ts`؛ تست‌ها سال کبیسه، طول اسفند و مرزهای سال را پوشش می‌دهند.
-- **D-10:** `(organization_id, idempotency_key)` یکتا است و کلید پیش از محاسبهٔ canonical استفاده می‌شود. رفتار تکرار با payload متفاوت عبارت است از بازگردانی سند اصلی با `replayed: true` و بدون ایجاد رکورد تکراری (در تست تأیید شد).
+- **D-10:** `(organization_id, idempotency_key)` یکتا است و کلید پیش از محاسبهٔ canonical استفاده می‌شود. تکرار با payload معادل canonical → replay؛ تکرار با payload متفاوت → `409 Conflict` (D-16).
 - **D-12:** `JournalEntryEvent` در همان تراکنش سند می‌نویسد؛ نیاز به `replayed`/`eventType` در پاسخ وجود دارد. حذف منطقی با `deletedAt` و `restore` انجام می‌شود.
 - **D-14:** نقش‌ها در `Role` و مجوزها در کنترلر/گارد اعمال می‌شوند؛ `VIEWER` برای نوشتن ۴۰۳ می‌گیرد.
+- **D-15:** `Organization.deletedAt` + `RESTRICT` روی رابطه‌های مالی + مسیر Soft Delete با نقش `OWNER`؛ حذف سند جدید در سازمان غیرفعال ممنوع است.
+- **D-16:** تعارض payload با همان کلید ⇒ `409 Conflict`؛ replay فقط با payload معادل.
+- **D-17:** PostgreSQL در CI روی `18.7` ثابت می‌ماند؛ احراز هویت Registry بخشی از تنظیمات بیرون از Repository است.
 
 ### ۹.۵ بازبینی AuditLog و نگهداری (بسته F)
 
@@ -156,4 +175,4 @@ Job `API — typecheck, build, lint, unit tests` در اجرای آخر سبز �
 - **تغییرناپذیری JournalEntryEvent:** در سطح API هیچ route، controller یا متد سرویسی برای ویرایش یا حذف رویداد وجود ندارد؛ فقط `create` درون تراکنش‌های `create`/`update`/`softDelete`/`restore` فراخوانی می‌شود. هیچ مسیر HTTP یا متد سرویسی برای دسترسی مستقیم به رویداد وجود ندارد.
 - **حذف فیزیکی تاریخچه:** مسیرهای عادی (`DELETE /journal/:id`) فقط `deletedAt` را ست می‌کنند؛ `JournalLine`ها حذف نمی‌شوند و هیچ کدی `deleteMany`/`delete` روی `JournalEntryEvent` یا `JournalLine` در سرویس‌ها وجود ندارد. نگهداری نیز هاردکد نشده است (هیچ بازهٔ انقضا یا purge در کد نیست).
 - **داده‌های حساس در `beforeState`/`afterState`:** فقط `version`، `lineCount` و در صورت لزوم `deletedAt` نوشته می‌شود؛ مبلغ خطوط، توضیح سند یا مشخصات حساب‌ها در JSON رویداد ذخیره نمی‌شوند، بنابراین افشای اطلاعات مالی در رویدادهای تغییر محدود است.
-- **`ON DELETE CASCADE` از سازمان:** `Organization → JournalEntry → JournalEntryEvent` و `Organization → JournalLine` همه `ON DELETE CASCADE` هستند. در سطح منطق برنامه مسیر حذف سازمان وجود ندارد، اما اگر روزی یک اپراتور (یا یک future endpoint) سازمان را حذف کند، کل تاریخچهٔ مالی آن سازمان با آن حذف می‌شود. این یک ریسک واقعی برای نگهداری سابقهٔ حسابداری است و به‌عنوان **بلوکر** گزارش می‌شود؛ طبق دستور کار هیچ تغییری در این migration انجام نشد و هیچ migration جدیدی برای تغییر آن صادر نشد — تصمیم نهایی (soft-delete سازمان، محدودسازی حذف فیزیکی، یا حفظ CASCADE برای purge مشخص) نیازمند تأیید مالک است.
+- **`ON DELETE CASCADE` از سازمان:** با تصمیم D-15 (۱۷ دسامبر ۲۰۲۶) این رفتار حذف شد؛ رابطه‌های `Organization → JournalEntry`، `Organization → JournalLine`، `Organization → JournalEntryEvent`، `Organization → AccountingPeriod` و `Organization → Account` حالا `RESTRICT` هستند و `JournalEntryEvent.entryId` نیز `RESTRICT` است. مسیر Soft Delete برای غیرفعال‌سازی منطقی سازمان وجود دارد.
