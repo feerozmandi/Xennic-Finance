@@ -58,6 +58,7 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
   let context: Awaited<ReturnType<typeof createTestContext>>
   let organizationId: string
   let accountId: string
+  let actorUserId: string
 
   const createEntry = async (organizationId: string, key: string): Promise<string> => {
     const entry = await context.prisma.journalEntry.create({
@@ -109,6 +110,17 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     await context.prisma.organization.create({
       data: { id: organizationId, name: 'آزمایشی', legalName: 'آزمایشی' },
     })
+    actorUserId = randomUUID()
+    await context.prisma.user.create({
+      data: {
+        id: actorUserId,
+        organizationId,
+        email: `actor-${randomUUID()}@example.test`,
+        displayName: 'کاربر آزمون',
+        passwordHash: 'x',
+        role: 'ACCOUNTANT',
+      },
+    })
     accountId = randomUUID()
     await context.prisma.account.create({
       data: {
@@ -132,7 +144,7 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     const service = new JournalService(context.prisma, { record: async () => undefined } as never)
     const entryId = await createEntry(organizationId, `race-${randomUUID()}`)
     await createBalancedPair(organizationId, entryId, accountId)
-    const actor = { id: randomUUID(), organizationId, role: 'ACCOUNTANT' as const }
+    const actor = { id: actorUserId, organizationId, role: 'ACCOUNTANT' as const }
 
     const results = await Promise.allSettled([
       service.update(actor, entryId, { version: 1, description: 'نسخهٔ اول' }),
@@ -143,61 +155,6 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
     const stored = await context.prisma.journalEntry.findUnique({ where: { id: entryId } })
     expect(stored?.version).toBe(2)
-  })
-
-  it('diagnoses journalEntry updates and the posted-entry trigger', async () => {
-    const entryId = await createEntry(organizationId, `diag-update-${randomUUID()}`)
-    await createBalancedPair(organizationId, entryId, accountId)
-
-    try {
-      await context.prisma.journalEntry.update({ where: { id: entryId }, data: { description: 'از پریسا' } })
-    } catch (error) {
-      throw new Error(`prisma update failed: ${(error as { code?: string }).code} ${errorMessage(error)}`)
-    }
-    const viaPrisma = await context.prisma.journalEntry.findUnique({ where: { id: entryId } })
-    const viaRaw = await context.prisma.$queryRawUnsafe<Array<{ description: string | null }>>(
-      'SELECT "description" FROM "JournalEntry" WHERE "id" = $1',
-      entryId,
-    )
-    if (viaPrisma?.description !== 'از پریسا' || viaRaw[0]?.description !== 'از پریسا') {
-      await context.prisma.$executeRawUnsafe(
-        'UPDATE "JournalEntry" SET "description" = $1 WHERE "id" = $2',
-        'از رو',
-        entryId,
-      )
-      const afterRaw = await context.prisma.$queryRawUnsafe<Array<{ description: string | null }>>(
-        'SELECT "description" FROM "JournalEntry" WHERE "id" = $1',
-        entryId,
-      )
-      const count = await context.prisma.$queryRawUnsafe<Array<{ total: string }>>(
-        'SELECT COUNT(*)::text AS total FROM "JournalEntry" WHERE "id" = $1',
-        entryId,
-      )
-      throw new Error(
-        `update did not persist: prisma=${viaPrisma?.description} raw=${viaRaw[0]?.description} afterRaw=${afterRaw[0]?.description} rows=${count[0]?.total}`,
-      )
-    }
-
-    await context.prisma.$executeRawUnsafe(
-      'UPDATE "JournalEntry" SET "status" = \'POSTED\' WHERE "id" = $1',
-      entryId,
-    )
-    const posted = await context.prisma.$queryRawUnsafe<Array<{ status: string }>>(
-      'SELECT "status" FROM "JournalEntry" WHERE "id" = $1',
-      entryId,
-    )
-    if (posted[0]?.status !== 'POSTED') throw new Error(`status did not persist: ${posted[0]?.status}`)
-
-    try {
-      await context.prisma.$executeRawUnsafe(
-        'UPDATE "JournalEntry" SET "description" = $1 WHERE "id" = $2',
-        'دوم',
-        entryId,
-      )
-    } catch (error) {
-      throw new Error(`raw update of POSTED entry rejected with ${sqlState(error)}`)
-    }
-    throw new Error('raw update of a POSTED entry was not rejected')
   })
 
   it('accepts a balanced line set that belongs to the same organization', async () => {
