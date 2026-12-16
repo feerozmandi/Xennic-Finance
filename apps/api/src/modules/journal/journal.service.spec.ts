@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { PrismaService } from '../../config/prisma.service.js'
 import { AuditService } from '../audit/audit.service.js'
 import { JournalEntryValidationError } from '../../accounting/journal.js'
+import { JournalLineDto } from './journal.dto.js'
 import { JournalActor, JournalService } from './journal.service.js'
 
 const storedLine = (side: 'DEBIT' | 'CREDIT', amount = 125) => ({
@@ -37,7 +38,7 @@ const buildService = (prisma: Record<string, unknown>) => {
 
 const actor: JournalActor = { id: 'user-1', organizationId: 'org-1', role: 'ACCOUNTANT' }
 
-const linesDto = () => [
+const linesDto = (): JournalLineDto[] => [
   { accountId: 'account-1', side: 'DEBIT', amountMinor: '125' },
   { accountId: 'account-1', side: 'CREDIT', amountMinor: '125' },
 ]
