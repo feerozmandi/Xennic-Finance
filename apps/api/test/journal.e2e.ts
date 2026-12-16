@@ -160,7 +160,22 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
       entryId,
     )
     if (viaPrisma?.description !== 'از پریسا' || viaRaw[0]?.description !== 'از پریسا') {
-      throw new Error(`update did not persist: prisma=${viaPrisma?.description} raw=${viaRaw[0]?.description}`)
+      await context.prisma.$executeRawUnsafe(
+        'UPDATE "JournalEntry" SET "description" = $1 WHERE "id" = $2',
+        'از رو',
+        entryId,
+      )
+      const afterRaw = await context.prisma.$queryRawUnsafe<Array<{ description: string | null }>>(
+        'SELECT "description" FROM "JournalEntry" WHERE "id" = $1',
+        entryId,
+      )
+      const count = await context.prisma.$queryRawUnsafe<Array<{ total: string }>>(
+        'SELECT COUNT(*)::text AS total FROM "JournalEntry" WHERE "id" = $1',
+        entryId,
+      )
+      throw new Error(
+        `update did not persist: prisma=${viaPrisma?.description} raw=${viaRaw[0]?.description} afterRaw=${afterRaw[0]?.description} rows=${count[0]?.total}`,
+      )
     }
 
     await context.prisma.$executeRawUnsafe(
