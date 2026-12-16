@@ -25,6 +25,30 @@ type EntryStatus = (typeof ENTRY_STATUS)[keyof typeof ENTRY_STATUS]
 
 type JournalLineSide = 'DEBIT' | 'CREDIT'
 
+const ENTRY_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/**
+ * Parses a calendar date (not an instant) and normalises it to UTC midnight.
+ * The stored value is always midnight UTC, so reading it under any timezone
+ * reproduces the same civil date; no local-time conversion happens anywhere.
+ */
+const parseEntryDate = (value: string): Date => {
+  const match = ENTRY_DATE_PATTERN.exec(value.trim())
+  if (!match) throw new BadRequestException('تاریخ سند باید با فرمت YYYY-MM-DD باشد')
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    throw new BadRequestException('تاریخ سند نامعتبر است')
+  }
+  return date
+}
+
+/** Prisma reports a unique-constraint violation with this code. */
+const isUniqueViolation = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && (error as { code?: string }).code === 'P2002'
+
 export type JournalLineView = {
   id: string
   accountId: string
@@ -93,8 +117,7 @@ export class JournalService {
     actor: JournalActor,
     dto: CreateJournalEntryDto,
   ): Promise<{ entry: JournalEntryView; replayed: boolean }> {
-    const entryDate = new Date(dto.entryDate)
-    if (Number.isNaN(entryDate.getTime())) throw new BadRequestException('تاریخ سند نامعتبر است')
+    const entryDate = parseEntryDate(dto.entryDate)
     if (dto.idempotencyKey.trim().length === 0) throw new BadRequestException('کلید یکتا الزامی است')
 
     const existing = await this.prisma.journalEntry.findFirst({
@@ -114,8 +137,44 @@ export class JournalService {
     })
 
     const entryId = randomUUID()
-    const created = await this.prisma.$transaction(async (tx) => {
-      const entry = await tx.journalEntry.create({
+    let created: StoredEntry
+    try {
+      created = await this.createEntryTransaction(entryId, actor, normalizedLines, entryDate, dto)
+    } catch (error) {
+      // A concurrent request with the same key may have won the unique-constraint
+      // race; in that case the committed document is the idempotent replay.
+      if (!isUniqueViolation(error)) throw error
+      const raced = await this.prisma.journalEntry.findFirst({
+        where: { organizationId: actor.organizationId, idempotencyKey: dto.idempotencyKey },
+        include: { lines: { orderBy: { createdAt: 'asc' } } },
+      })
+      if (!raced) throw error
+      return { entry: this.toView(raced), replayed: true }
+    }
+
+    await this.audit.record(
+      {
+        organizationId: actor.organizationId,
+        actorUserId: actor.id,
+        action: 'journal_entry.created',
+        entityType: 'journal_entry',
+        entityId: created.id,
+        metadata: { lineCount: normalizedLines.length },
+      },
+    )
+
+    return { entry: this.toView(created), replayed: false }
+  }
+
+  private async createEntryTransaction(
+    entryId: string,
+    actor: JournalActor,
+    lines: JournalLineDraft[],
+    entryDate: Date,
+    dto: CreateJournalEntryDto,
+  ): Promise<StoredEntry> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.journalEntry.create({
         data: {
           id: entryId,
           organizationId: actor.organizationId,
@@ -127,7 +186,7 @@ export class JournalService {
         },
       })
       await tx.journalLine.createMany({
-        data: normalizedLines.map((line) => ({
+        data: lines.map((line) => ({
           id: randomUUID(),
           organizationId: actor.organizationId,
           entryId,
@@ -143,24 +202,16 @@ export class JournalService {
           entryId,
           eventType: 'CREATED',
           actorUserId: actor.id,
-          afterState: { version: 1, lineCount: normalizedLines.length },
+          afterState: { version: 1, lineCount: lines.length },
         },
       })
-      return entry
+      const persisted = await tx.journalEntry.findUnique({
+        where: { id: entryId },
+        include: { lines: { orderBy: { createdAt: 'asc' } } },
+      })
+      if (!persisted) throw new Error('سند ایجادشده در تراکنش یافت نشد')
+      return persisted
     })
-
-    await this.audit.record(
-      {
-        organizationId: actor.organizationId,
-        actorUserId: actor.id,
-        action: 'journal_entry.created',
-        entityType: 'journal_entry',
-        entityId: created.id,
-        metadata: { lineCount: normalizedLines.length },
-      },
-    )
-
-    return { entry: this.toView(created), replayed: false }
   }
 
   async get(actor: JournalActor, entryId: string): Promise<JournalEntryView> {
@@ -188,7 +239,11 @@ export class JournalService {
     return { total, items: items.map((entry) => this.toView(entry)) }
   }
 
-  /** Replaces the lines of a draft; the caller must present the current version. */
+  /**
+   * Replaces the lines of a draft. The version check and the write are a single
+   * conditional UPDATE (compare-and-set), so two concurrent editors with the same
+   * version cannot both succeed.
+   */
   async update(
     actor: JournalActor,
     entryId: string,
@@ -199,11 +254,11 @@ export class JournalService {
       include: { lines: { orderBy: { createdAt: 'asc' } } },
     })
     if (!existing) throw new NotFoundException('سند حسابداری یافت نشد')
-    if (existing.version !== dto.version) {
-      throw new ConflictException('نسخه سند با نسخهٔ ارسالی هم‌خوان نیست')
-    }
     if (existing.status !== ENTRY_STATUS.DRAFT) {
       throw new ConflictException('فقط پیش‌نویس قابل ویرایش است')
+    }
+    if (existing.version !== dto.version) {
+      throw new ConflictException('نسخه سند با نسخهٔ ارسالی هم‌خوان نیست')
     }
 
     const normalizedLines = dto.lines
@@ -222,6 +277,23 @@ export class JournalService {
     })
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      const claim = await tx.journalEntry.updateMany({
+        where: {
+          id: entryId,
+          organizationId: actor.organizationId,
+          deletedAt: null,
+          version: dto.version,
+        },
+        data: {
+          version: { increment: 1 },
+          description: dto.description ?? existing.description ?? undefined,
+          updatedAt: new Date(),
+        },
+      })
+      if (claim.count !== 1) {
+        throw new ConflictException('نسخه سند با نسخهٔ ارسالی هم‌خوان نیست')
+      }
+
       await tx.journalLine.deleteMany({ where: { entryId } })
       await tx.journalLine.createMany({
         data: normalizedLines.map((line) => ({
@@ -234,22 +306,18 @@ export class JournalService {
           memo: line.memo ?? null,
         })),
       })
-      const entry = await tx.journalEntry.update({
+      const entry = await tx.journalEntry.findUnique({
         where: { id: entryId },
-        data: {
-          version: { increment: 1 },
-          description: dto.description ?? existing.description ?? undefined,
-          updatedAt: new Date(),
-        },
         include: { lines: { orderBy: { createdAt: 'asc' } } },
       })
+      if (!entry) throw new ConflictException('سند در طول ویرایش تغییر کرد')
       await tx.journalEntryEvent.create({
         data: {
           organizationId: actor.organizationId,
           entryId,
           eventType: 'UPDATED',
           actorUserId: actor.id,
-          beforeState: { version: existing.version, lineCount: existing.lines.length },
+          beforeState: { version: dto.version, lineCount: existing.lines.length },
           afterState: { version: entry.version, lineCount: normalizedLines.length },
         },
       })
@@ -263,7 +331,7 @@ export class JournalService {
         action: 'journal_entry.updated',
         entityType: 'journal_entry',
         entityId: entryId,
-        metadata: { fromVersion: existing.version, toVersion: updated.version },
+        metadata: { fromVersion: dto.version, toVersion: updated.version },
       },
     )
     return this.toView(updated)
@@ -275,26 +343,30 @@ export class JournalService {
       include: { lines: { orderBy: { createdAt: 'asc' } } },
     })
     if (!existing) throw new NotFoundException('سند حسابداری یافت نشد')
-    if (existing.version !== version) {
-      throw new ConflictException('نسخه سند با نسخهٔ ارسالی هم‌خوان نیست')
-    }
     if (existing.status !== ENTRY_STATUS.DRAFT) {
       throw new ConflictException('فقط پیش‌نویس قابل حذف منطقی است')
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      const entry = await tx.journalEntry.update({
-        where: { id: entryId },
+      const claim = await tx.journalEntry.updateMany({
+        where: { id: entryId, organizationId: actor.organizationId, deletedAt: null, version },
         data: { deletedAt: new Date(), version: { increment: 1 }, updatedAt: new Date() },
+      })
+      if (claim.count !== 1) {
+        throw new ConflictException('نسخه سند با نسخهٔ ارسالی هم‌خوان نیست')
+      }
+      const entry = await tx.journalEntry.findUnique({
+        where: { id: entryId },
         include: { lines: { orderBy: { createdAt: 'asc' } } },
       })
+      if (!entry) throw new ConflictException('سند در طول حذف منطقی تغییر کرد')
       await tx.journalEntryEvent.create({
         data: {
           organizationId: actor.organizationId,
           entryId,
           eventType: 'SOFT_DELETED',
           actorUserId: actor.id,
-          beforeState: { version: existing.version, lineCount: existing.lines.length },
+          beforeState: { version, lineCount: existing.lines.length },
           afterState: entry.deletedAt
             ? { version: entry.version, deletedAt: entry.deletedAt.toISOString() }
             : { version: entry.version },
@@ -311,7 +383,7 @@ export class JournalService {
         action: 'journal_entry.soft_deleted',
         entityType: 'journal_entry',
         entityId: entryId,
-        metadata: { fromVersion: existing.version, toVersion: updated.version },
+        metadata: { fromVersion: version, toVersion: updated.version },
       },
     )
     return this.toView(updated)
@@ -323,16 +395,25 @@ export class JournalService {
       include: { lines: { orderBy: { createdAt: 'asc' } } },
     })
     if (!existing) throw new NotFoundException('سند حذف‌شده یافت نشد')
-    if (existing.version !== dto.version) {
-      throw new ConflictException('نسخه سند با نسخهٔ ارسالی هم‌خوان نیست')
-    }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      const entry = await tx.journalEntry.update({
-        where: { id: entryId },
+      const claim = await tx.journalEntry.updateMany({
+        where: {
+          id: entryId,
+          organizationId: actor.organizationId,
+          deletedAt: { not: null },
+          version: dto.version,
+        },
         data: { deletedAt: null, version: { increment: 1 }, updatedAt: new Date() },
+      })
+      if (claim.count !== 1) {
+        throw new ConflictException('نسخه سند با نسخهٔ ارسالی هم‌خوان نیست')
+      }
+      const entry = await tx.journalEntry.findUnique({
+        where: { id: entryId },
         include: { lines: { orderBy: { createdAt: 'asc' } } },
       })
+      if (!entry) throw new ConflictException('سند در طول بازیابی تغییر کرد')
       await tx.journalEntryEvent.create({
         data: {
           organizationId: actor.organizationId,
@@ -340,8 +421,8 @@ export class JournalService {
           eventType: 'RESTORED',
           actorUserId: actor.id,
           beforeState: existing.deletedAt
-            ? { version: existing.version, deletedAt: existing.deletedAt.toISOString() }
-            : { version: existing.version },
+            ? { version: dto.version, deletedAt: existing.deletedAt.toISOString() }
+            : { version: dto.version },
           afterState: { version: entry.version },
           reason: 'بازیابی پیش‌نویس',
         },
@@ -356,7 +437,7 @@ export class JournalService {
         action: 'journal_entry.restored',
         entityType: 'journal_entry',
         entityId: entryId,
-        metadata: { fromVersion: existing.version, toVersion: updated.version },
+        metadata: { fromVersion: dto.version, toVersion: updated.version },
       },
     )
     return this.toView(updated)
