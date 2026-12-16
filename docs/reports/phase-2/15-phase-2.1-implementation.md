@@ -131,7 +131,7 @@ CI در Job «API — typecheck, build, lint, unit tests» در همان مرح�
 
 ### ۹.۴.۳ وضعیت اجرای CI در این محیط
 
-در اجرای پایانی، همهٔ چهار Check سبز شدند: `API — typecheck, build, lint, unit tests` (شامل `prisma generate`، `tsc`، `nest build`، `eslint` و ۸۸ تست واحد)، `API — integration tests against PostgreSQL`، `Web — typecheck, build, lint, unit tests` و `Secret scan`. `mergeStateStatus` نیز از `UNSTABLE` به `CLEAN` رسید.
+در اجرای پایانی (Run `49913983839` روی commit `b447638`) همهٔ چهار Check سبز شدند: `API — typecheck, build, lint, unit tests` (شامل `prisma generate`، `tsc`، `nest build`، `eslint` و ۸۸ تست واحد)، `API — integration tests against PostgreSQL` (روی `postgres:18.7` واقعی)، `Web — typecheck, build, lint, unit tests` و `Secret scan`. `mergeStateStatus` نیز `CLEAN` است و PR #7 باز و بدون merge می‌ماند.
 
 ### ۹.۴.۴ اجرای D-15: Soft Delete سازمان و توقف حذف آبشاری (تصمیم مالک، ۱۷ دسامبر ۲۰۲۶)
 
@@ -201,3 +201,19 @@ CI در Job «API — typecheck, build, lint, unit tests» در همان مرح�
 - **حذف فیزیکی تاریخچه:** مسیرهای عادی (`DELETE /journal/:id`) فقط `deletedAt` را ست می‌کنند؛ `JournalLine`ها حذف نمی‌شوند و هیچ کدی `deleteMany`/`delete` روی `JournalEntryEvent` یا `JournalLine` در سرویس‌ها وجود ندارد. نگهداری نیز هاردکد نشده است (هیچ بازهٔ انقضا یا purge در کد نیست).
 - **داده‌های حساس در `beforeState`/`afterState`:** فقط `version`، `lineCount` و در صورت لزوم `deletedAt` نوشته می‌شود؛ مبلغ خطوط، توضیح سند یا مشخصات حساب‌ها در JSON رویداد ذخیره نمی‌شوند، بنابراین افشای اطلاعات مالی در رویدادهای تغییر محدود است.
 - **`ON DELETE CASCADE` از سازمان:** با تصمیم D-15 (۱۷ دسامبر ۲۰۲۶) این رفتار حذف شد؛ رابطه‌های `Organization → JournalEntry`، `Organization → JournalLine`، `Organization → JournalEntryEvent`، `Organization → AccountingPeriod` و `Organization → Account` حالا `RESTRICT` هستند و `JournalEntryEvent.entryId` نیز `RESTRICT` است. مسیر Soft Delete برای غیرفعال‌سازی منطقی سازمان وجود دارد.
+
+---
+
+## ۱۰. وضعیت نهایی پس از چرخهٔ اصلاح (۱۷ دسامبر ۲۰۲۶)
+
+| بخش | وضعیت | یادداشت |
+| --- | --- | --- |
+| فاز ۲.۱ — اسکیم، migrationها، سرویس‌ها، API و تست‌ها | **COMPLETE** | هشت migration افزایشی؛ هیچ migration نابودکننده‌ای؛ ۸۸ تست واحد سبز؛ Integration روی PostgreSQL `18.7` سبز. |
+| D-15 — حذف نرم سازمان و توقف حذف آبشاری | **COMPLETE** | `Organization.deletedAt`، `RESTRICT` روی پنج رابطهٔ مالی، مسیر `DELETE /organizations/:id` با نقش `OWNER`، `23001` روی PostgreSQL واقعی. |
+| D-16 — تعارض payload روی کلید یکتا | **COMPLETE** | هم‌ارزی canonical → replay، تفاوت → `409` در هر دو مسیر پیش‌بررسی و رقابتی؛ تست‌های API و یکسان‌سازی پوشش‌داده‌شده. |
+| D-17 — نسخهٔ PostgreSQL و احراز هویت Registry | **PARTIAL** | نسخه `18.7` ثابت و کشیده‌شده؛ بلوک `credentials` با نام‌های دقیق Secretها در workflow آماده و کامنت‌شده است، اما اجرای احرازی ثابت نشد چون Secretها در مخزن وجود ندارند و با مجوز موجود نمی‌توان آن‌ها را بررسی کرد. |
+| بسته B — هماهنگی رجیستر تصمیم‌ها | **COMPLETE** | D-08، D-12 و D-14 به‌عنوان مصوب (۱۷ دسامبر ۲۰۲۶) ثبت شدند؛ شمارش اصلاح شد به ۱۰ مصوب و ۷ در انتظار؛ اسناد طراحی هم‌زمان به‌روز شد. |
+| بسته C — ممیزی کامل FKهای Organization و JournalLine | **COMPLETE** | همهٔ ۱۳ FK عمومی فهرست و مستند شد؛ `Organization → JournalLine` از طریق `JournalLine.organizationId` با `RESTRICT` وجود دارد؛ `JournalLine.entryId` با `CASCADE` فقط خطوط را پاک می‌کند و هیچ مسیری سند را حذف فیزیکی نمی‌کند. |
+| هماهنگی schema.prisma با migrationهای اعمال‌شده | **COMPLETE** | سه ویژگی رابطه در schema با وضعیت دیتابیس هم‌خوان شد؛ migration جدیدی لازم نبود. |
+
+**جمع‌بندی:** موارد A و C کامل‌اند؛ مورد B نیز کامل شد. موردِ احراز هویت Registry (بخشی از D-17) به Secretهایی نیاز دارد که فقط صاحب‌راهنما می‌تواند در مخزن تنظیم کند؛ تا آن زمان workflow در حالت بدون احراز (که امروز کار می‌کند) می‌ماند و بلوک آماده‌ی فعال‌سازی کنار آن گذاشته شده است. هیچ Credentialی حدس یا ساخته نشد و هیچ فایل محرمانه‌ای در مخزن ثبت نشد.
