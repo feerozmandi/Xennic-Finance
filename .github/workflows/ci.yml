@@ -69,15 +69,13 @@ jobs:
     services:
       postgres:
         image: postgres:18.7
-        # D-17 (registry authentication): when the repository secrets
-        # DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are configured, uncomment the
-        # block below so the runner authenticates before pulling the pinned
-        # image. Empty values are rejected by GitHub Actions at template time,
-        # so the block stays commented until both secrets exist; without them
-        # the runner pulls anonymously, which currently succeeds.
-        # credentials:
-        #   username: ${{ secrets.DOCKERHUB_USERNAME }}
-        #   password: ${{ secrets.DOCKERHUB_TOKEN }}
+        # D-17 (registry authentication): the runner authenticates to Docker
+        # Hub with these repository secrets before it pulls the pinned image,
+        # so the pull travels over an authenticated session instead of relying
+        # on anonymous pulls. The values are referenced, never inlined.
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_USER: xennic_app
           POSTGRES_PASSWORD: replace-me-ci
