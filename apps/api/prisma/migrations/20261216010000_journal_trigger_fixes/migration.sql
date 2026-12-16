@@ -40,18 +40,23 @@ CREATE OR REPLACE FUNCTION forbid_line_change_on_posted_entry()
 RETURNS trigger AS $$
 DECLARE entry_status "JournalEntryStatus";
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM "JournalEntry" WHERE "id" = OLD."entryId") THEN
-    RAISE EXCEPTION 'journal line % references a missing journal entry', OLD."id"
-      USING ERRCODE = '23514';
-  END IF;
-
   IF TG_OP = 'DELETE' THEN
+    -- A missing parent means the line is being removed by the organization
+    -- cascade; there is no posted entry left to protect.
     SELECT "status" INTO entry_status FROM "JournalEntry" WHERE "id" = OLD."entryId";
+    IF entry_status IS NULL THEN
+      RETURN OLD;
+    END IF;
     IF entry_status = 'POSTED' THEN
       RAISE EXCEPTION 'journal line % belongs to a posted entry', OLD."id"
         USING ERRCODE = '23514';
     END IF;
     RETURN OLD;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM "JournalEntry" WHERE "id" = OLD."entryId") THEN
+    RAISE EXCEPTION 'journal line % references a missing journal entry', OLD."id"
+      USING ERRCODE = '23514';
   END IF;
 
   SELECT "status" INTO entry_status FROM "JournalEntry" WHERE "id" = OLD."entryId";

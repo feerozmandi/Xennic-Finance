@@ -14,12 +14,22 @@ const ENTRY_DATE = new Date('2026-03-15T00:00:00.000Z')
 const errorCode = (error: unknown): string | undefined =>
   typeof error === 'object' && error !== null ? (error as { code?: string }).code : undefined
 
+/**
+ * Raw statements surface as P2010; the driver's original SQLSTATE lives under
+ * meta.driverAdapterError.cause.originalCode.
+ */
+const sqlState = (error: unknown): string | undefined => {
+  if (typeof error !== 'object' || error === null) return undefined
+  const meta = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: string } } } }).meta
+  return meta?.driverAdapterError?.cause?.originalCode ?? errorCode(error)
+}
+
 /** Asserts that an operation was rejected with the given SQLSTATE. */
 const expectSqlState = async (operation: Promise<unknown>, state: string): Promise<void> => {
   try {
     await operation
   } catch (error) {
-    expect(errorCode(error)).toBe(state)
+    expect(sqlState(error)).toBe(state)
     return
   }
   throw new Error(`انتظار بود عملیات با SQLSTATE ${state} رد شود`)
@@ -117,29 +127,22 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     await context.app.close()
   })
 
-  it('reports the error thrown by JournalService.create', async () => {
+  it('lets only one of two concurrent edits with the same version win', async () => {
     const { JournalService } = await import('../src/modules/journal/journal.service.js')
     const service = new JournalService(context.prisma, { record: async () => undefined } as never)
-    try {
-      await service.create(
-        { id: 'probe-user', organizationId, role: 'ACCOUNTANT' },
-        {
-          entryDate: '2026-03-15',
-          description: 'پروب',
-          idempotencyKey: `probe-${randomUUID()}`,
-          lines: [
-            { accountId, side: 'DEBIT', amountMinor: '12.5' },
-            { accountId, side: 'CREDIT', amountMinor: '12.5' },
-          ],
-        },
-      )
-    } catch (error) {
-      const candidate = error as { code?: string; meta?: unknown; message?: string }
-      throw new Error(
-        `service create failed: code=${candidate.code} meta=${JSON.stringify(candidate.meta ?? null)} message=${candidate.message}`,
-      )
-    }
-    throw new Error('service create unexpectedly succeeded')
+    const entryId = await createEntry(organizationId, `race-${randomUUID()}`)
+    await createBalancedPair(organizationId, entryId, accountId)
+    const actor = { id: randomUUID(), organizationId, role: 'ACCOUNTANT' as const }
+
+    const results = await Promise.allSettled([
+      service.update(actor, entryId, { version: 1, description: 'نسخهٔ اول' }),
+      service.update(actor, entryId, { version: 1, description: 'نسخهٔ دوم' }),
+    ])
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
+    const stored = await context.prisma.journalEntry.findUnique({ where: { id: entryId } })
+    expect(stored?.version).toBe(2)
   })
 
   it('accepts a balanced line set that belongs to the same organization', async () => {
