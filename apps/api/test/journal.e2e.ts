@@ -15,9 +15,12 @@ const errorCode = (error: unknown): string | undefined =>
 const describeError = (error: unknown): string => {
   if (typeof error !== 'object' || error === null) return String(error)
   const candidate = error as { code?: string; meta?: Record<string, unknown>; message?: string }
+  const meta = candidate.meta ?? {}
   return JSON.stringify({
     code: candidate.code ?? null,
-    metaCode: candidate.meta?.code ?? null,
+    meta: Object.keys(meta).length === 0
+      ? null
+      : Object.fromEntries(Object.entries(meta).map(([k, v]) => [k, String(v).slice(0, 120)])),
     message: candidate.message?.split('\n')[0]?.slice(0, 100) ?? null,
   })
 }
