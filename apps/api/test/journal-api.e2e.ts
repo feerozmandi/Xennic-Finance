@@ -155,6 +155,50 @@ describe.skipIf(!hasDatabase)('journal API', () => {
     expect(response.status).toBe(409)
   })
 
+  it('lets only one of two concurrent edits with the same version win', async () => {
+    const created = await context.http
+      .post(api(''))
+      .set('Cookie', cookie)
+      .set('x-csrf-token', csrfToken)
+      .send(createBody(`race-${randomUUID()}`))
+    const entryId = String(assertJsonBody(created).entry.id)
+
+    const [first, second] = await Promise.all([
+      context.http
+        .patch(api(`/${entryId}`))
+        .set('Cookie', cookie)
+        .set('x-csrf-token', csrfToken)
+        .send({ version: 1, description: 'نسخهٔ اول' }),
+      context.http
+        .patch(api(`/${entryId}`))
+        .set('Cookie', cookie)
+        .set('x-csrf-token', csrfToken)
+        .send({ version: 1, description: 'نسخهٔ دوم' }),
+    ])
+
+    expect([first.status, second.status].sort()).toEqual([200, 409])
+    const stored = await context.prisma.journalEntry.findUnique({ where: { id: entryId } })
+    expect(stored?.version).toBe(2)
+    expect(stored?.description).toBe('نسخهٔ اول')
+  })
+
+  it('does not duplicate an entry when the same key arrives twice concurrently', async () => {
+    const key = `concurrent-${randomUUID()}`
+    const body = createBody(key)
+    const [first, second] = await Promise.all([
+      context.http.post(api('')).set('Cookie', cookie).set('x-csrf-token', csrfToken).send(body),
+      context.http.post(api('')).set('Cookie', cookie).set('x-csrf-token', csrfToken).send(body),
+    ])
+
+    expect(first.status).toBe(201)
+    expect(second.status).toBe(201)
+    const firstBody = assertJsonBody(first)
+    const secondBody = assertJsonBody(second)
+    expect(firstBody.entry.id).toBe(secondBody.entry.id)
+    expect([firstBody.replayed, secondBody.replayed].filter(Boolean)).toHaveLength(1)
+    expect(await context.prisma.journalEntry.count({ where: { organizationId } })).toBe(1)
+  })
+
   it('rejects an unbalanced payload', async () => {
     const response = await context.http
       .post(api(''))
