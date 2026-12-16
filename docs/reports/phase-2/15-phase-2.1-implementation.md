@@ -195,7 +195,7 @@ CI در Job «API — typecheck, build, lint, unit tests» در همان مرح�
 - **D-14:** نقش‌ها در `Role` و مجوزها در کنترلر/گارد اعمال می‌شوند؛ `VIEWER` برای نوشتن ۴۰۳ می‌گیرد.
 - **D-15:** `Organization.deletedAt` + `RESTRICT` روی رابطه‌های مالی + مسیر Soft Delete با نقش `OWNER`؛ حذف سند جدید در سازمان غیرفعال ممنوع است.
 - **D-16:** تعارض payload با همان کلید ⇒ `409 Conflict`؛ replay فقط با payload معادل.
-- **D-17:** PostgreSQL در CI روی `18.7` ثابت مانده و در اجرای پایانی بدون تغییر کد کشیده شد؛ احراز هویت Registry با Secretهای `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` آماده شده اما چون Secretها وجود ندارند، اعمال نشد.
+- **D-17:** PostgreSQL در CI روی `18.7` ثابت مانده و در اجرای پایانی بدون تغییر کد کشیده شد؛ فعال‌سازی احراز با Secretهای `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` در commit `7af902d` با خطای رندر Workflow رد شد و در `5ad12cf` بازگردانده شد؛ بخش احرازی باقی‌مانده PARTIAL است.
 
 ### ۹.۵ بازبینی AuditLog و نگهداری (بسته F)
 
