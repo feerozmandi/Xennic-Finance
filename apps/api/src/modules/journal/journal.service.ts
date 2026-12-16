@@ -80,6 +80,13 @@ export type JournalActor = Pick<AuthenticatedUser, 'id' | 'organizationId' | 'ro
 const DEFAULT_PAGE_SIZE = 25
 const MAX_PAGE_SIZE = 100
 
+type CanonicalLine = {
+  accountId: string
+  side: JournalLineSide
+  amountMinor: string
+  memo: string | null
+}
+
 type StoredLine = {
   id: string
   accountId: string
@@ -120,12 +127,12 @@ export class JournalService {
     const entryDate = parseEntryDate(dto.entryDate)
     if (dto.idempotencyKey.trim().length === 0) throw new BadRequestException('کلید یکتا الزامی است')
 
-    const existing = await this.prisma.journalEntry.findFirst({
-      where: { organizationId: actor.organizationId, idempotencyKey: dto.idempotencyKey },
-      include: { lines: { orderBy: { createdAt: 'asc' } } },
+    const organization = await this.prisma.organization.findUnique({
+      where: { id: actor.organizationId },
+      select: { deletedAt: true },
     })
-    if (existing) {
-      return { entry: this.toView(existing), replayed: true }
+    if (organization?.deletedAt) {
+      throw new ConflictException('این سازمان غیرفعال است و امکان ایجاد سند جدید ندارد')
     }
 
     const normalizedLines = this.normalizeLines(dto.lines)
@@ -135,6 +142,22 @@ export class JournalService {
       description: dto.description ?? null,
       lines: normalizedLines,
     })
+    const payloadFingerprint = this.canonicalPayload(
+      entryDate,
+      dto.description ?? null,
+      this.canonicalLines(normalizedLines),
+    )
+
+    const existing = await this.prisma.journalEntry.findFirst({
+      where: { organizationId: actor.organizationId, idempotencyKey: dto.idempotencyKey },
+      include: { lines: { orderBy: { createdAt: 'asc' } } },
+    })
+    if (existing) {
+      if (this.storedPayloadFingerprint(existing) === payloadFingerprint) {
+        return { entry: this.toView(existing), replayed: true }
+      }
+      throw new ConflictException('این کلید یکتا پیش‌تر با محتوای متفاوتی ثبت شده است')
+    }
 
     const entryId = randomUUID()
     let created: StoredEntry
@@ -149,6 +172,9 @@ export class JournalService {
         include: { lines: { orderBy: { createdAt: 'asc' } } },
       })
       if (!raced) throw error
+      if (this.storedPayloadFingerprint(raced) !== payloadFingerprint) {
+        throw new ConflictException('این کلید یکتا پیش‌تر با محتوای متفاوتی ثبت شده است')
+      }
       return { entry: this.toView(raced), replayed: true }
     }
 
@@ -447,18 +473,60 @@ export class JournalService {
     return this.toView(updated)
   }
 
+  private canonicalLines(lines: JournalLineDraft[]): CanonicalLine[] {
+    return lines.map((line) => ({
+      accountId: line.accountId,
+      side: line.side,
+      amountMinor: line.amountMinor.toString(),
+      memo: line.memo ?? null,
+    }))
+  }
+
+  /**
+   * Deterministic representation of the fields that define an entry. Line
+   * order is not part of the identity of a ledger document, so canonical lines
+   * are sorted; amount strings are compared as minor-unit integers.
+   */
+  private canonicalPayload(entryDate: Date, description: string | null, lines: CanonicalLine[]): string {
+    const sorted = [...lines].sort((left, right) =>
+      JSON.stringify(left).localeCompare(JSON.stringify(right)),
+    )
+    return JSON.stringify({ entryDate: entryDate.toISOString().slice(0, 10), description, lines: sorted })
+  }
+
+  private storedPayloadFingerprint(entry: StoredEntry): string {
+    return this.canonicalPayload(
+      entry.entryDate,
+      entry.description,
+      entry.lines.map((line) => ({
+        accountId: line.accountId,
+        side: line.side,
+        amountMinor: prismaDecimalToMinorUnits(line.amountMinor).toString(),
+        memo: line.memo,
+      })),
+    )
+  }
+
   private normalizeLines(
     lines: { accountId: string; side: string; amountMinor: string; memo?: string }[],
   ): JournalLineDraft[] {
     if (!Array.isArray(lines) || lines.length === 0) {
       throw new BadRequestException('حداقل یک خط دفتر لازم است')
     }
-    return lines.map((line) => ({
-      accountId: line.accountId,
-      side: line.side as JournalLineSide,
-      amountMinor: parseAmountMinorUnits(line.amountMinor),
-      memo: line.memo ?? null,
-    }))
+    return lines.map((line) => {
+      try {
+        return {
+          accountId: line.accountId,
+          side: line.side as JournalLineSide,
+          amountMinor: parseAmountMinorUnits(line.amountMinor),
+          memo: line.memo ?? null,
+        }
+      } catch (error) {
+        throw new BadRequestException(
+          error instanceof Error ? error.message : 'مبلغ خط دفتر نامعتبر است',
+        )
+      }
+    })
   }
 
   private toView(entry: StoredEntry): JournalEntryView {

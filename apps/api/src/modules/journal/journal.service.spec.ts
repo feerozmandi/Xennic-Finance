@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import { PrismaService } from '../../config/prisma.service.js'
 import { AuditService } from '../audit/audit.service.js'
@@ -30,9 +30,13 @@ const storedEntry = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 })
 
-const buildService = (prisma: Record<string, unknown>) => {
+const buildService = (prisma: Record<string, unknown>, organization: Record<string, unknown> | null = null) => {
   const audit = { record: vi.fn().mockResolvedValue(undefined) }
-  const service = new JournalService(prisma as unknown as PrismaService, audit as unknown as AuditService)
+  const withOrganization = {
+    organization: { findUnique: vi.fn().mockResolvedValue(organization) },
+    ...prisma,
+  }
+  const service = new JournalService(withOrganization as unknown as PrismaService, audit as unknown as AuditService)
   return { service, audit }
 }
 
@@ -104,7 +108,7 @@ describe('JournalService', () => {
 
   it('replays an existing idempotency key without creating a new entry', async () => {
     const prisma = {
-      journalEntry: { findFirst: vi.fn().mockResolvedValue(storedEntry()) },
+      journalEntry: { findFirst: vi.fn().mockResolvedValue(storedEntry({ description: null })) },
       $transaction: vi.fn(),
     }
     const { service } = buildService(prisma)
@@ -112,15 +116,86 @@ describe('JournalService', () => {
     const result = await service.create(actor, {
       entryDate: '2026-03-15',
       idempotencyKey: 'key-1',
-      lines: [{ accountId: 'account-1', side: 'DEBIT', amountMinor: '12.5' }],
+      lines: [
+        { accountId: 'account-1', side: 'DEBIT', amountMinor: '12.5' },
+        { accountId: 'account-1', side: 'CREDIT', amountMinor: '12.5' },
+      ],
     })
 
     expect(result.replayed).toBe(true)
     expect(prisma.$transaction).not.toHaveBeenCalled()
   })
 
+  it('rejects a reused key whose payload differs from the stored document', async () => {
+    const prisma = { journalEntry: { findFirst: vi.fn().mockResolvedValue(storedEntry()) } }
+    const { service } = buildService(prisma)
+
+    await expect(
+      service.create(actor, {
+        entryDate: '2026-03-15',
+        description: 'انفرادی',
+        idempotencyKey: 'key-1',
+        lines: [
+          { accountId: 'account-1', side: 'DEBIT', amountMinor: '13' },
+          { accountId: 'account-1', side: 'CREDIT', amountMinor: '13' },
+        ],
+      }),
+    ).rejects.toThrow(ConflictException)
+  })
+
+  it('replays the same payload even when line order differs', async () => {
+    const prisma = { journalEntry: { findFirst: vi.fn().mockResolvedValue(storedEntry()) } }
+    const { service } = buildService(prisma)
+
+    const result = await service.create(actor, {
+      entryDate: '2026-03-15',
+      description: 'انفرادی',
+      idempotencyKey: 'key-1',
+      lines: [
+        { accountId: 'account-1', side: 'CREDIT', amountMinor: '12.5' },
+        { accountId: 'account-1', side: 'DEBIT', amountMinor: '12.5' },
+      ],
+    })
+
+    expect(result.replayed).toBe(true)
+  })
+
+  it('refuses to create a new document in a soft-deleted organization', async () => {
+    const prisma = { journalEntry: { findFirst: vi.fn().mockResolvedValue(null) } }
+    const { service } = buildService(prisma, { deletedAt: new Date('2026-03-15T00:00:00.000Z') })
+
+    await expect(
+      service.create(actor, {
+        entryDate: '2026-03-15',
+        description: 'انفرادی',
+        idempotencyKey: 'key-2',
+        lines: [
+          { accountId: 'account-1', side: 'DEBIT', amountMinor: '12.5' },
+          { accountId: 'account-1', side: 'CREDIT', amountMinor: '12.5' },
+        ],
+      }),
+    ).rejects.toThrow(ConflictException)
+  })
+
+  it('rejects an amount with more than one fractional digit', async () => {
+    const prisma = { journalEntry: { findFirst: vi.fn().mockResolvedValue(null) } }
+    const { service } = buildService(prisma)
+
+    await expect(
+      service.create(actor, {
+        entryDate: '2026-03-15',
+        description: 'انفرادی',
+        idempotencyKey: 'key-3',
+        lines: [
+          { accountId: 'account-1', side: 'DEBIT', amountMinor: '12.50' },
+          { accountId: 'account-1', side: 'CREDIT', amountMinor: '12.50' },
+        ],
+      }),
+    ).rejects.toThrow(BadRequestException)
+  })
+
   it('returns the winner of a concurrent create with the same key', async () => {
-    const raced = storedEntry({ version: 1 })
+    const raced = storedEntry({ version: 1, description: null })
     const tx = {
       journalEntry: { create: vi.fn(), findUnique: vi.fn() },
       journalLine: { create: vi.fn() },
