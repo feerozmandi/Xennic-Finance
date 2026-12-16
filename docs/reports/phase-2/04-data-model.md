@@ -86,7 +86,7 @@
 | `line_number` | `INTEGER` | NOT NULL، `CHECK (line_number > 0)` |
 | `account_id` | `UUID` | NOT NULL، FK → `Account(id)` |
 | `side` | enum `JournalLineSide` | NOT NULL: `DEBIT` یا `CREDIT` |
-| `amount_minor` | `NUMERIC(24,1)` | NOT NULL، `CHECK (amount_minor > 0)`؛ واحد: یک‌دهم تومان (عدد صحیح در لایهٔ دامنه) |
+| `amount_minor` | `NUMERIC(24,0)` | NOT NULL، `CHECK (amount_minor > 0)`؛ واحد: یک‌دهم تومان (برابر یک ریال)؛ عدد صحیح در لایهٔ دامنه (`bigint`) و در پایگاه (`NUMERIC` بدون بخش اعشاری) |
 | `memo` | `TEXT` | NULL |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL |
 
@@ -276,8 +276,9 @@ FOR EACH ROW EXECUTE FUNCTION forbid_posted_mutation();
 
 ## ۷. نکات نگهداری
 
-- ستون‌های `NUMERIC(24,1)` باید در هر مهاجرت با همان دقت ساخته شوند؛
-  تغییر دقت یعنی مهاجرت داده و باید جداگانه بررسی شود.
+- ستون‌های `NUMERIC(24,0)` باید در هر مهاجرت با همان دقت ساخته شوند؛
+  تغییر دقت یعنی مهاجرت داده و باید جداگانه بررسی شود. ستون نباید
+  مقیاس اعشاری داشته باشد؛ بخش اعشاری فقط در لایهٔ نمایش/API ساخته می‌شود.
 - enumهای Postgres برای `status` و `side` مناسب‌اند؛ افزودن مقدار جدید
   (مثلاً وضعیت جدید) یک مهاجرت کوچک است و باید در ADR جدید ثبت شود.
 - `TIMESTAMPTZ` برای زمان ثبت، `DATE` برای تاریخ دفتر؛ این دو هرگز قابل
