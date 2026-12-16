@@ -27,6 +27,7 @@ const expectSqlState = async (operation: Promise<unknown>, state: string): Promi
 
 /** Raw insert of one line; the driver reports the real SQLSTATE (23514 from the trigger, 23503 from a missing FK). */
 const insertLineRaw = (
+  prisma: typeof context.prisma,
   organizationId: string,
   entryId: string,
   accountId: string,
@@ -34,7 +35,7 @@ const insertLineRaw = (
   amountMinor = 125,
 ): Promise<unknown> =>
   Promise.resolve(
-    context.prisma.$executeRawUnsafe(
+    prisma.$executeRawUnsafe(
       `INSERT INTO "JournalLine" ("id", "organizationId", "entryId", "accountId", "side", "amountMinor")
        VALUES (gen_random_uuid(), $1, $2, $3, '${side}', ${amountMinor})`,
       organizationId,
@@ -116,6 +117,31 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     await context.app.close()
   })
 
+  it('reports the error thrown by JournalService.create', async () => {
+    const { JournalService } = await import('../src/modules/journal/journal.service.js')
+    const service = new JournalService(context.prisma, { record: async () => undefined } as never)
+    try {
+      await service.create(
+        { id: 'probe-user', organizationId, role: 'ACCOUNTANT' },
+        {
+          entryDate: '2026-03-15',
+          description: 'پروب',
+          idempotencyKey: `probe-${randomUUID()}`,
+          lines: [
+            { accountId, side: 'DEBIT', amountMinor: '12.5' },
+            { accountId, side: 'CREDIT', amountMinor: '12.5' },
+          ],
+        },
+      )
+    } catch (error) {
+      const candidate = error as { code?: string; meta?: unknown; message?: string }
+      throw new Error(
+        `service create failed: code=${candidate.code} meta=${JSON.stringify(candidate.meta ?? null)} message=${candidate.message}`,
+      )
+    }
+    throw new Error('service create unexpectedly succeeded')
+  })
+
   it('accepts a balanced line set that belongs to the same organization', async () => {
     const entryId = await createEntry(organizationId, `balanced-${randomUUID()}`)
     await createBalancedPair(organizationId, entryId, accountId)
@@ -124,7 +150,7 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
 
   it('rejects an unbalanced entry at commit time', async () => {
     const entryId = await createEntry(organizationId, `unbalanced-${randomUUID()}`)
-    await expectSqlState(insertLineRaw(organizationId, entryId, accountId), '23514')
+    await expectSqlState(insertLineRaw(context.prisma, organizationId, entryId, accountId), '23514')
     expect(await context.prisma.journalLine.count({ where: { entryId } })).toBe(0)
   })
 
@@ -135,7 +161,7 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     })
     const entryId = await createEntry(organizationId, `cross-entry-${randomUUID()}`)
 
-    await expectSqlState(insertLineRaw(otherOrganizationId, entryId, accountId), '23514')
+    await expectSqlState(insertLineRaw(context.prisma, otherOrganizationId, entryId, accountId), '23514')
 
     await context.prisma.organization.delete({ where: { id: otherOrganizationId } })
   })
@@ -157,18 +183,18 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     })
     const entryId = await createEntry(organizationId, `cross-account-${randomUUID()}`)
 
-    await expectSqlState(insertLineRaw(organizationId, entryId, otherAccount.id), '23514')
+    await expectSqlState(insertLineRaw(context.prisma, organizationId, entryId, otherAccount.id), '23514')
 
     await context.prisma.organization.delete({ where: { id: otherOrganizationId } })
   })
 
   it('rejects a line that references a missing entry', async () => {
-    await expectSqlState(insertLineRaw(organizationId, randomUUID(), accountId), '23514')
+    await expectSqlState(insertLineRaw(context.prisma, organizationId, randomUUID(), accountId), '23514')
   })
 
   it('rejects a line that references a missing account', async () => {
     const entryId = await createEntry(organizationId, `missing-account-${randomUUID()}`)
-    await expectSqlState(insertLineRaw(organizationId, entryId, randomUUID()), '23514')
+    await expectSqlState(insertLineRaw(context.prisma, organizationId, entryId, randomUUID()), '23514')
   })
 
   it('rejects update and delete of lines on a posted entry', async () => {
