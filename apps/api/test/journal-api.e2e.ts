@@ -11,16 +11,6 @@ import {
 
 const loginValue = `${randomBytes(8).toString('hex')}Abcd`
 
-const createBody = (idempotencyKey: string, credit = '12.5') => ({
-  entryDate: '2026-03-15',
-  description: 'انفرادی',
-  idempotencyKey,
-  lines: [
-    { accountId: 'debit-account', side: 'DEBIT', amountMinor: '12.5' },
-    { accountId: 'credit-account', side: 'CREDIT', amountMinor: credit },
-  ],
-})
-
 describe.skipIf(!hasDatabase)('journal API', () => {
   let context: Awaited<ReturnType<typeof createTestContext>>
   let organizationId: string
@@ -29,6 +19,9 @@ describe.skipIf(!hasDatabase)('journal API', () => {
   let csrfToken: string
   let otherCookie: string
   let otherCsrfToken: string
+  let debitAccountId: string
+  let creditAccountId: string
+  let createBody: (idempotencyKey: string, credit?: string) => Record<string, unknown>
 
   const api = (path: string) => `/api/v1/journal${path}`
 
@@ -42,17 +35,23 @@ describe.skipIf(!hasDatabase)('journal API', () => {
       ['1000', 'صندوق', 'ASSET', 'DEBIT'],
       ['4000', 'درآمد', 'REVENUE', 'CREDIT'],
     ] as const) {
+      const id = randomUUID()
+      if (code === '1000') debitAccountId = id
+      else creditAccountId = id
       await context.prisma.account.create({
-        data: {
-          id: code === '1000' ? 'debit-account' : 'credit-account',
-          organizationId,
-          code,
-          name,
-          type,
-          normalBalance,
-        },
+        data: { id, organizationId, code, name, type, normalBalance },
       })
     }
+    createBody = (idempotencyKey: string, credit = '12.5') => ({
+      entryDate: '2026-03-15',
+      description: 'انفرادی',
+      idempotencyKey,
+      lines: [
+        { accountId: debitAccountId, side: 'DEBIT', amountMinor: '12.5' },
+        { accountId: creditAccountId, side: 'CREDIT', amountMinor: credit },
+      ],
+    })
+
     await seedUser(context.prisma, {
       organizationId,
       email: `accountant-${organizationId}@example.test`,
