@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Prisma } from '../src/generated/prisma/client.js'
-import type { AuditService } from '../src/modules/audit/audit.service.js'
 import {
   cleanupOrganization,
   createTestContext,
@@ -128,31 +127,44 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     await context.app.close()
   })
 
-  it('reports the error thrown by JournalService.create for a balanced draft', async () => {
-    const { JournalService } = await import('../src/modules/journal/journal.service.js')
-    const service = new JournalService(context.prisma, {
-      record: async () => undefined,
-    } as unknown as import('../src/modules/audit/audit.service.js').AuditService)
+  it('reports which bulk Prisma operations work on JournalLine', async () => {
+    const entryId = await createEntry(organizationId, `bulk-probe-${randomUUID()}`)
+    const outcomes: Record<string, string> = {}
     try {
-      await service.create(
-        { id: 'probe-user', organizationId, role: 'ACCOUNTANT' },
-        {
-          entryDate: '2026-03-15',
-          description: 'پروب',
-          idempotencyKey: `probe-${randomUUID()}`,
-          lines: [
-            { accountId, side: 'DEBIT', amountMinor: '12.5' },
-            { accountId, side: 'CREDIT', amountMinor: '12.5' },
-          ],
-        },
-      )
+      const created = await context.prisma.journalLine.create({
+        data: { id: randomUUID(), organizationId, entryId, accountId, side: 'DEBIT', amountMinor: decimal('125') },
+      })
+      outcomes.create = `ok ${created.id}`
     } catch (error) {
-      const candidate = error as { code?: string; meta?: Record<string, unknown>; message?: string }
-      throw new Error(
-        `service create failed: code=${candidate.code} meta=${JSON.stringify(candidate.meta ?? null)} message=${candidate.message}`,
-      )
+      outcomes.create = `error ${(error as { code?: string }).code}`
     }
-    throw new Error('service create unexpectedly succeeded')
+    try {
+      const bulk = await context.prisma.journalLine.createMany({
+        data: [
+          { id: randomUUID(), organizationId, entryId, accountId, side: 'DEBIT', amountMinor: decimal('125') },
+          { id: randomUUID(), organizationId, entryId, accountId, side: 'CREDIT', amountMinor: decimal('125') },
+        ],
+      })
+      outcomes.createMany = `ok count=${bulk.count}`
+    } catch (error) {
+      outcomes.createMany = `error ${(error as { code?: string }).code} ${JSON.stringify((error as { meta?: unknown }).meta ?? null)}`
+    }
+    try {
+      const deleted = await context.prisma.journalLine.deleteMany({ where: { entryId } })
+      outcomes.deleteMany = `ok count=${deleted.count}`
+    } catch (error) {
+      outcomes.deleteMany = `error ${(error as { code?: string }).code}`
+    }
+    try {
+      const updated = await context.prisma.journalEntry.updateMany({
+        where: { id: entryId, version: 1 },
+        data: { version: { increment: 1 } },
+      })
+      outcomes.updateMany = `ok count=${updated.count}`
+    } catch (error) {
+      outcomes.updateMany = `error ${(error as { code?: string }).code}`
+    }
+    throw new Error(`bulk probe: ${JSON.stringify(outcomes)}`)
   })
 
   it('accepts a balanced line set that belongs to the same organization', async () => {
