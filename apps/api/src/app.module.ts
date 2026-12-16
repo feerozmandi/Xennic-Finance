@@ -9,6 +9,7 @@ import { HealthModule } from './modules/health/health.module.js'
 import { AuthModule } from './modules/auth/auth.module.js'
 import { UsersModule } from './modules/users/users.module.js'
 import { JournalModule } from './modules/journal/journal.module.js'
+import { OrganizationsModule } from './modules/organizations/organizations.module.js'
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { JournalModule } from './modules/journal/journal.module.js'
     AuthModule,
     UsersModule,
     JournalModule,
+    OrganizationsModule,
   ],
   providers: [
     { provide: APP_PIPE, useValue: validationPipe },
