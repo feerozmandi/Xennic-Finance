@@ -1,0 +1,41 @@
+# Local development database only. This file is part of the application's own
+# PostgreSQL setup; it never touches any database belonging to an existing
+# Xennic service.
+#
+# Usage:
+#   cp .env.example .env   # then edit values; .env is git-ignored
+#   docker compose up -d postgres
+#   docker compose exec postgres pg_isready -U "$POSTGRES_USER"
+#
+# Credentials are injected from the environment so that the repository never
+# stores a database password. `.env.example` contains placeholders only.
+services:
+  postgres:
+    image: postgres:18.7
+    container_name: xennic_finance_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+    ports:
+      # Bound to localhost only; PostgreSQL is never exposed publicly.
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - xennic_finance_net
+
+volumes:
+  postgres_data:
+    name: xennic_finance_postgres_data
+
+networks:
+  xennic_finance_net:
+    name: xennic_finance_net
+    driver: bridge
