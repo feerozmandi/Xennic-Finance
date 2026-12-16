@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Prisma } from '../src/generated/prisma/client.js'
+import type { AuditService } from '../src/modules/audit/audit.service.js'
 import {
   cleanupOrganization,
   createTestContext,
@@ -127,23 +128,31 @@ describe.skipIf(!hasDatabase)('journal ledger constraints', () => {
     await context.app.close()
   })
 
-  it('reports the raw SQLSTATE of a cross-organization line insert', async () => {
-    const otherOrganizationId = randomUUID()
-    await context.prisma.organization.create({
-      data: { id: otherOrganizationId, name: 'دیگر', legalName: 'دیگر' },
-    })
-    const entryId = await createEntry(organizationId, `probe-${randomUUID()}`)
+  it('reports the error thrown by JournalService.create for a balanced draft', async () => {
+    const { JournalService } = await import('../src/modules/journal/journal.service.js')
+    const service = new JournalService(context.prisma, {
+      record: async () => undefined,
+    } as unknown as import('../src/modules/audit/audit.service.js').AuditService)
     try {
-      await context.prisma.$executeRaw`
-        INSERT INTO "JournalLine" ("id", "organizationId", "entryId", "accountId", "side", "amountMinor")
-        VALUES (gen_random_uuid(), ${otherOrganizationId}, ${entryId}, ${accountId}, 'DEBIT', 125)
-      `
+      await service.create(
+        { id: 'probe-user', organizationId, role: 'ACCOUNTANT' },
+        {
+          entryDate: '2026-03-15',
+          description: 'پروب',
+          idempotencyKey: `probe-${randomUUID()}`,
+          lines: [
+            { accountId, side: 'DEBIT', amountMinor: '12.5' },
+            { accountId, side: 'CREDIT', amountMinor: '12.5' },
+          ],
+        },
+      )
     } catch (error) {
-      const code = (error as { code?: string }).code
-      const message = (error as { message?: string }).message
-      throw new Error(`raw insert rejected: code=${code} message=${message}`)
+      const candidate = error as { code?: string; meta?: Record<string, unknown>; message?: string }
+      throw new Error(
+        `service create failed: code=${candidate.code} meta=${JSON.stringify(candidate.meta ?? null)} message=${candidate.message}`,
+      )
     }
-    throw new Error('raw insert was not rejected')
+    throw new Error('service create unexpectedly succeeded')
   })
 
   it('accepts a balanced line set that belongs to the same organization', async () => {
