@@ -21,8 +21,13 @@ describe.skipIf(!hasDatabase)('journal API', () => {
   let otherCsrfToken: string
   let ownerCookie: string
   let ownerCsrfToken: string
+  let otherOwnerCookie: string
+  let otherOwnerCsrfToken: string
   let debitAccountId: string
   let creditAccountId: string
+  let otherDebitAccountId: string
+  let otherCreditAccountId: string
+  let otherEntryId: string
   let createBody: (idempotencyKey: string, credit?: string) => Record<string, unknown>
 
   const api = (path: string) => `/api/v1/journal${path}`
@@ -75,6 +80,17 @@ describe.skipIf(!hasDatabase)('journal API', () => {
     await context.prisma.organization.create({
       data: { id: otherOrganizationId, name: 'دیگر', legalName: 'دیگر' },
     })
+    for (const [code, name, type, normalBalance] of [
+      ['1000', 'دارایی سازمان دوم', 'ASSET', 'DEBIT'],
+      ['4000', 'درآمد سازمان دوم', 'REVENUE', 'CREDIT'],
+    ] as const) {
+      const id = randomUUID()
+      if (code === '1000') otherDebitAccountId = id
+      else otherCreditAccountId = id
+      await context.prisma.account.create({
+        data: { id, organizationId: otherOrganizationId, code, name, type, normalBalance },
+      })
+    }
     await seedUser(context.prisma, {
       organizationId: otherOrganizationId,
       email: `viewer-${otherOrganizationId}@example.test`,
@@ -87,6 +103,36 @@ describe.skipIf(!hasDatabase)('journal API', () => {
       .send({ email: `viewer-${otherOrganizationId}@example.test`, password: loginValue })
     otherCookie = cookieHeader(otherLogin.headers)
     otherCsrfToken = String(assertJsonBody(otherLogin).csrfToken)
+
+    await seedUser(context.prisma, {
+      organizationId: otherOrganizationId,
+      email: `owner-${otherOrganizationId}@example.test`,
+      displayName: 'مالک سازمان دوم',
+      role: 'OWNER',
+      password: loginValue,
+    })
+    const otherOwnerLogin = await context.http
+      .post('/api/v1/auth/login')
+      .send({ email: `owner-${otherOrganizationId}@example.test`, password: loginValue })
+    expect(otherOwnerLogin.status).toBe(200)
+    otherOwnerCookie = cookieHeader(otherOwnerLogin.headers)
+    otherOwnerCsrfToken = String(assertJsonBody(otherOwnerLogin).csrfToken)
+
+    const secondOrganizationEntry = await context.http
+      .post(api(''))
+      .set('Cookie', otherOwnerCookie)
+      .set('x-csrf-token', otherOwnerCsrfToken)
+      .send({
+        entryDate: '2026-03-15',
+        description: 'سند آزمایشی سازمان دوم',
+        idempotencyKey: `org-b-ledger-${randomUUID()}`,
+        lines: [
+          { accountId: otherDebitAccountId, side: 'DEBIT', amountMinor: '15' },
+          { accountId: otherCreditAccountId, side: 'CREDIT', amountMinor: '15' },
+        ],
+      })
+    expect(secondOrganizationEntry.status).toBe(201)
+    otherEntryId = String(assertJsonBody(secondOrganizationEntry).entry.id)
 
     await seedUser(context.prisma, {
       organizationId,
@@ -293,6 +339,127 @@ describe.skipIf(!hasDatabase)('journal API', () => {
       .set('x-csrf-token', otherCsrfToken)
       .send(createBody(`viewer-${randomUUID()}`))
     expect(response.status).toBe(403)
+  })
+
+  it('rejects cross-organization soft delete without changing organization or ledger data', async () => {
+    const organizationBefore = await context.prisma.organization.findUnique({
+      where: { id: otherOrganizationId },
+      select: { deletedAt: true },
+    })
+    const accountsBefore = await context.prisma.account.findMany({
+      where: { organizationId: otherOrganizationId },
+      orderBy: { id: 'asc' },
+      select: { id: true, organizationId: true, code: true, name: true, type: true, normalBalance: true, isActive: true },
+    })
+    const entriesBefore = await context.prisma.journalEntry.findMany({
+      where: { organizationId: otherOrganizationId },
+      orderBy: { id: 'asc' },
+      select: { id: true, organizationId: true, status: true, entryDate: true, description: true, idempotencyKey: true, version: true, deletedAt: true },
+    })
+    const linesBefore = (await context.prisma.journalLine.findMany({
+      where: { organizationId: otherOrganizationId },
+      orderBy: { id: 'asc' },
+      select: { id: true, organizationId: true, entryId: true, accountId: true, side: true, amountMinor: true, memo: true },
+    })).map((line) => ({ ...line, amountMinor: line.amountMinor.toString() }))
+    const eventsBefore = await context.prisma.journalEntryEvent.findMany({
+      where: { organizationId: otherOrganizationId },
+      orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, organizationId: true, entryId: true, eventType: true, actorUserId: true, occurredAt: true, beforeState: true, afterState: true, reason: true, correlationId: true },
+    })
+    const matchingAuditBefore = await context.prisma.auditLog.findMany({
+      where: { action: 'organization.soft_deleted', entityType: 'organization', entityId: otherOrganizationId },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, organizationId: true, actorUserId: true, action: true, entityType: true, entityId: true, metadata: true, createdAt: true },
+    })
+
+    const response = await context.http
+      .delete(`/api/v1/organizations/${otherOrganizationId}`)
+      .set('Cookie', ownerCookie)
+      .set('x-csrf-token', ownerCsrfToken)
+      .send({ reason: 'درخواست بین‌سازمانی' })
+
+    expect(response.status).toBe(404)
+    expect(await context.prisma.organization.findUnique({
+      where: { id: otherOrganizationId },
+      select: { deletedAt: true },
+    })).toEqual(organizationBefore)
+    expect(await context.prisma.account.findMany({
+      where: { organizationId: otherOrganizationId },
+      orderBy: { id: 'asc' },
+      select: { id: true, organizationId: true, code: true, name: true, type: true, normalBalance: true, isActive: true },
+    })).toEqual(accountsBefore)
+    expect(await context.prisma.journalEntry.findMany({
+      where: { organizationId: otherOrganizationId },
+      orderBy: { id: 'asc' },
+      select: { id: true, organizationId: true, status: true, entryDate: true, description: true, idempotencyKey: true, version: true, deletedAt: true },
+    })).toEqual(entriesBefore)
+    const linesAfter = (await context.prisma.journalLine.findMany({
+      where: { organizationId: otherOrganizationId },
+      orderBy: { id: 'asc' },
+      select: { id: true, organizationId: true, entryId: true, accountId: true, side: true, amountMinor: true, memo: true },
+    })).map((line) => ({ ...line, amountMinor: line.amountMinor.toString() }))
+    expect(linesAfter).toEqual(linesBefore)
+    expect(await context.prisma.journalEntryEvent.findMany({
+      where: { organizationId: otherOrganizationId },
+      orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, organizationId: true, entryId: true, eventType: true, actorUserId: true, occurredAt: true, beforeState: true, afterState: true, reason: true, correlationId: true },
+    })).toEqual(eventsBefore)
+    expect(await context.prisma.auditLog.findMany({
+      where: { action: 'organization.soft_deleted', entityType: 'organization', entityId: otherOrganizationId },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, organizationId: true, actorUserId: true, action: true, entityType: true, entityId: true, metadata: true, createdAt: true },
+    })).toEqual(matchingAuditBefore)
+    expect(entriesBefore.some((entry) => entry.id === otherEntryId)).toBe(true)
+    expect(linesBefore.length).toBeGreaterThan(0)
+    expect(eventsBefore.some((event) => event.entryId === otherEntryId)).toBe(true)
+  })
+
+  it('denies VIEWER soft delete without changing organization or ledger state', async () => {
+    const before = await context.prisma.organization.findUnique({
+      where: { id: otherOrganizationId },
+      select: { deletedAt: true },
+    })
+    const accountCountBefore = await context.prisma.account.count({ where: { organizationId: otherOrganizationId } })
+    const entryCountBefore = await context.prisma.journalEntry.count({ where: { organizationId: otherOrganizationId } })
+    const lineCountBefore = await context.prisma.journalLine.count({ where: { organizationId: otherOrganizationId } })
+    const eventCountBefore = await context.prisma.journalEntryEvent.count({ where: { organizationId: otherOrganizationId } })
+    const response = await context.http
+      .delete(`/api/v1/organizations/${otherOrganizationId}`)
+      .set('Cookie', otherCookie)
+      .set('x-csrf-token', otherCsrfToken)
+      .send({ reason: 'viewer must be denied' })
+
+    expect(response.status).toBe(403)
+    expect(await context.prisma.organization.findUnique({
+      where: { id: otherOrganizationId },
+      select: { deletedAt: true },
+    })).toEqual(before)
+    expect(await context.prisma.account.count({ where: { organizationId: otherOrganizationId } })).toBe(accountCountBefore)
+    expect(await context.prisma.journalEntry.count({ where: { organizationId: otherOrganizationId } })).toBe(entryCountBefore)
+    expect(await context.prisma.journalLine.count({ where: { organizationId: otherOrganizationId } })).toBe(lineCountBefore)
+    expect(await context.prisma.journalEntryEvent.count({ where: { organizationId: otherOrganizationId } })).toBe(eventCountBefore)
+  })
+
+  it('allows OWNER B to soft-delete organization B and retains its financial history', async () => {
+    const auditCountBefore = await context.prisma.auditLog.count({
+      where: { organizationId: otherOrganizationId, action: 'organization.soft_deleted', entityId: otherOrganizationId },
+    })
+    const response = await context.http
+      .delete(`/api/v1/organizations/${otherOrganizationId}`)
+      .set('Cookie', otherOwnerCookie)
+      .set('x-csrf-token', otherOwnerCsrfToken)
+      .send({ reason: 'owner deactivates own organization' })
+
+    expect(response.status).toBe(200)
+    expect(assertJsonBody(response).deletedAt).toBeTruthy()
+    expect((await context.prisma.organization.findUnique({ where: { id: otherOrganizationId } }))?.deletedAt).not.toBeNull()
+    expect(await context.prisma.account.count({ where: { organizationId: otherOrganizationId } })).toBe(2)
+    expect(await context.prisma.journalEntry.count({ where: { organizationId: otherOrganizationId, id: otherEntryId } })).toBe(1)
+    expect(await context.prisma.journalLine.count({ where: { organizationId: otherOrganizationId, entryId: otherEntryId } })).toBe(2)
+    expect(await context.prisma.journalEntryEvent.count({ where: { organizationId: otherOrganizationId, entryId: otherEntryId } })).toBe(1)
+    expect(await context.prisma.auditLog.count({
+      where: { organizationId: otherOrganizationId, action: 'organization.soft_deleted', entityId: otherOrganizationId },
+    })).toBe(auditCountBefore + 1)
   })
 
   it('deactivates an organization without removing its history', async () => {

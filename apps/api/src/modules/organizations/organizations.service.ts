@@ -25,6 +25,12 @@ export class OrganizationsService {
 
   /** Deactivates an organization; financial history is never removed. */
   async softDelete(actor: OrganizationActor, organizationId: string, reason?: string): Promise<OrganizationSummary> {
+    // An OWNER may deactivate only their active organization. Check scope
+    // before reading the target so cross-organization requests have no side effects.
+    if (actor.organizationId !== organizationId) {
+      throw new NotFoundException('سازمان یافت نشد')
+    }
+
     const organization = await this.prisma.organization.findUnique({ where: { id: organizationId } })
     if (!organization) throw new NotFoundException('سازمان یافت نشد')
     if (organization.deletedAt) throw new ConflictException('این سازمان از قبل غیرفعال شده است')
