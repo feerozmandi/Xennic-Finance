@@ -17,3 +17,39 @@ export const Role = {
 } as const
 
 export type Role = (typeof Role)[keyof typeof Role]
+
+
+export const JournalEntryStatus = {
+  DRAFT: 'DRAFT',
+  POSTED: 'POSTED',
+  VOID: 'VOID'
+} as const
+
+export type JournalEntryStatus = (typeof JournalEntryStatus)[keyof typeof JournalEntryStatus]
+
+
+export const JournalLineSide = {
+  DEBIT: 'DEBIT',
+  CREDIT: 'CREDIT'
+} as const
+
+export type JournalLineSide = (typeof JournalLineSide)[keyof typeof JournalLineSide]
+
+
+export const AccountType = {
+  ASSET: 'ASSET',
+  LIABILITY: 'LIABILITY',
+  EQUITY: 'EQUITY',
+  REVENUE: 'REVENUE',
+  EXPENSE: 'EXPENSE'
+} as const
+
+export type AccountType = (typeof AccountType)[keyof typeof AccountType]
+
+
+export const PeriodStatus = {
+  OPEN: 'OPEN',
+  CLOSED: 'CLOSED'
+} as const
+
+export type PeriodStatus = (typeof PeriodStatus)[keyof typeof PeriodStatus]

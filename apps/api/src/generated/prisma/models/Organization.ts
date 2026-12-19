@@ -30,6 +30,7 @@ export type OrganizationMinAggregateOutputType = {
   legalName: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  deletedAt: Date | null
 }
 
 export type OrganizationMaxAggregateOutputType = {
@@ -38,6 +39,7 @@ export type OrganizationMaxAggregateOutputType = {
   legalName: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  deletedAt: Date | null
 }
 
 export type OrganizationCountAggregateOutputType = {
@@ -46,6 +48,7 @@ export type OrganizationCountAggregateOutputType = {
   legalName: number
   createdAt: number
   updatedAt: number
+  deletedAt: number
   _all: number
 }
 
@@ -56,6 +59,7 @@ export type OrganizationMinAggregateInputType = {
   legalName?: true
   createdAt?: true
   updatedAt?: true
+  deletedAt?: true
 }
 
 export type OrganizationMaxAggregateInputType = {
@@ -64,6 +68,7 @@ export type OrganizationMaxAggregateInputType = {
   legalName?: true
   createdAt?: true
   updatedAt?: true
+  deletedAt?: true
 }
 
 export type OrganizationCountAggregateInputType = {
@@ -72,6 +77,7 @@ export type OrganizationCountAggregateInputType = {
   legalName?: true
   createdAt?: true
   updatedAt?: true
+  deletedAt?: true
   _all?: true
 }
 
@@ -153,6 +159,7 @@ export type OrganizationGroupByOutputType = {
   legalName: string
   createdAt: Date
   updatedAt: Date
+  deletedAt: Date | null
   _count: OrganizationCountAggregateOutputType | null
   _min: OrganizationMinAggregateOutputType | null
   _max: OrganizationMaxAggregateOutputType | null
@@ -182,8 +189,13 @@ export type OrganizationWhereInput = {
   legalName?: Prisma.StringFilter<"Organization"> | string
   createdAt?: Prisma.DateTimeFilter<"Organization"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Organization"> | Date | string
+  deletedAt?: Prisma.DateTimeNullableFilter<"Organization"> | Date | string | null
   users?: Prisma.UserListRelationFilter
   auditLogs?: Prisma.AuditLogListRelationFilter
+  accounts?: Prisma.AccountListRelationFilter
+  journalEntries?: Prisma.JournalEntryListRelationFilter
+  accountingPeriods?: Prisma.AccountingPeriodListRelationFilter
+  journalEntryEvents?: Prisma.JournalEntryEventListRelationFilter
 }
 
 export type OrganizationOrderByWithRelationInput = {
@@ -192,8 +204,13 @@ export type OrganizationOrderByWithRelationInput = {
   legalName?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  deletedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   users?: Prisma.UserOrderByRelationAggregateInput
   auditLogs?: Prisma.AuditLogOrderByRelationAggregateInput
+  accounts?: Prisma.AccountOrderByRelationAggregateInput
+  journalEntries?: Prisma.JournalEntryOrderByRelationAggregateInput
+  accountingPeriods?: Prisma.AccountingPeriodOrderByRelationAggregateInput
+  journalEntryEvents?: Prisma.JournalEntryEventOrderByRelationAggregateInput
 }
 
 export type OrganizationWhereUniqueInput = Prisma.AtLeast<{
@@ -205,8 +222,13 @@ export type OrganizationWhereUniqueInput = Prisma.AtLeast<{
   legalName?: Prisma.StringFilter<"Organization"> | string
   createdAt?: Prisma.DateTimeFilter<"Organization"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Organization"> | Date | string
+  deletedAt?: Prisma.DateTimeNullableFilter<"Organization"> | Date | string | null
   users?: Prisma.UserListRelationFilter
   auditLogs?: Prisma.AuditLogListRelationFilter
+  accounts?: Prisma.AccountListRelationFilter
+  journalEntries?: Prisma.JournalEntryListRelationFilter
+  accountingPeriods?: Prisma.AccountingPeriodListRelationFilter
+  journalEntryEvents?: Prisma.JournalEntryEventListRelationFilter
 }, "id">
 
 export type OrganizationOrderByWithAggregationInput = {
@@ -215,6 +237,7 @@ export type OrganizationOrderByWithAggregationInput = {
   legalName?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  deletedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.OrganizationCountOrderByAggregateInput
   _max?: Prisma.OrganizationMaxOrderByAggregateInput
   _min?: Prisma.OrganizationMinOrderByAggregateInput
@@ -229,6 +252,7 @@ export type OrganizationScalarWhereWithAggregatesInput = {
   legalName?: Prisma.StringWithAggregatesFilter<"Organization"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Organization"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"Organization"> | Date | string
+  deletedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Organization"> | Date | string | null
 }
 
 export type OrganizationCreateInput = {
@@ -237,8 +261,13 @@ export type OrganizationCreateInput = {
   legalName: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  deletedAt?: Date | string | null
   users?: Prisma.UserCreateNestedManyWithoutOrganizationInput
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutOrganizationInput
+  accounts?: Prisma.AccountCreateNestedManyWithoutOrganizationInput
+  journalEntries?: Prisma.JournalEntryCreateNestedManyWithoutOrganizationInput
+  accountingPeriods?: Prisma.AccountingPeriodCreateNestedManyWithoutOrganizationInput
+  journalEntryEvents?: Prisma.JournalEntryEventCreateNestedManyWithoutOrganizationInput
 }
 
 export type OrganizationUncheckedCreateInput = {
@@ -247,8 +276,13 @@ export type OrganizationUncheckedCreateInput = {
   legalName: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  deletedAt?: Date | string | null
   users?: Prisma.UserUncheckedCreateNestedManyWithoutOrganizationInput
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutOrganizationInput
+  accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutOrganizationInput
+  journalEntries?: Prisma.JournalEntryUncheckedCreateNestedManyWithoutOrganizationInput
+  accountingPeriods?: Prisma.AccountingPeriodUncheckedCreateNestedManyWithoutOrganizationInput
+  journalEntryEvents?: Prisma.JournalEntryEventUncheckedCreateNestedManyWithoutOrganizationInput
 }
 
 export type OrganizationUpdateInput = {
@@ -257,8 +291,13 @@ export type OrganizationUpdateInput = {
   legalName?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   users?: Prisma.UserUpdateManyWithoutOrganizationNestedInput
   auditLogs?: Prisma.AuditLogUpdateManyWithoutOrganizationNestedInput
+  accounts?: Prisma.AccountUpdateManyWithoutOrganizationNestedInput
+  journalEntries?: Prisma.JournalEntryUpdateManyWithoutOrganizationNestedInput
+  accountingPeriods?: Prisma.AccountingPeriodUpdateManyWithoutOrganizationNestedInput
+  journalEntryEvents?: Prisma.JournalEntryEventUpdateManyWithoutOrganizationNestedInput
 }
 
 export type OrganizationUncheckedUpdateInput = {
@@ -267,8 +306,13 @@ export type OrganizationUncheckedUpdateInput = {
   legalName?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   users?: Prisma.UserUncheckedUpdateManyWithoutOrganizationNestedInput
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutOrganizationNestedInput
+  accounts?: Prisma.AccountUncheckedUpdateManyWithoutOrganizationNestedInput
+  journalEntries?: Prisma.JournalEntryUncheckedUpdateManyWithoutOrganizationNestedInput
+  accountingPeriods?: Prisma.AccountingPeriodUncheckedUpdateManyWithoutOrganizationNestedInput
+  journalEntryEvents?: Prisma.JournalEntryEventUncheckedUpdateManyWithoutOrganizationNestedInput
 }
 
 export type OrganizationCreateManyInput = {
@@ -277,6 +321,7 @@ export type OrganizationCreateManyInput = {
   legalName: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  deletedAt?: Date | string | null
 }
 
 export type OrganizationUpdateManyMutationInput = {
@@ -285,6 +330,7 @@ export type OrganizationUpdateManyMutationInput = {
   legalName?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 export type OrganizationUncheckedUpdateManyInput = {
@@ -293,6 +339,7 @@ export type OrganizationUncheckedUpdateManyInput = {
   legalName?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
 }
 
 export type OrganizationCountOrderByAggregateInput = {
@@ -301,6 +348,7 @@ export type OrganizationCountOrderByAggregateInput = {
   legalName?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  deletedAt?: Prisma.SortOrder
 }
 
 export type OrganizationMaxOrderByAggregateInput = {
@@ -309,6 +357,7 @@ export type OrganizationMaxOrderByAggregateInput = {
   legalName?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  deletedAt?: Prisma.SortOrder
 }
 
 export type OrganizationMinOrderByAggregateInput = {
@@ -317,6 +366,7 @@ export type OrganizationMinOrderByAggregateInput = {
   legalName?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  deletedAt?: Prisma.SortOrder
 }
 
 export type OrganizationScalarRelationFilter = {
@@ -330,6 +380,10 @@ export type StringFieldUpdateOperationsInput = {
 
 export type DateTimeFieldUpdateOperationsInput = {
   set?: Date | string
+}
+
+export type NullableDateTimeFieldUpdateOperationsInput = {
+  set?: Date | string | null
 }
 
 export type OrganizationCreateNestedOneWithoutUsersInput = {
@@ -360,13 +414,74 @@ export type OrganizationUpdateOneRequiredWithoutAuditLogsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.OrganizationUpdateToOneWithWhereWithoutAuditLogsInput, Prisma.OrganizationUpdateWithoutAuditLogsInput>, Prisma.OrganizationUncheckedUpdateWithoutAuditLogsInput>
 }
 
+export type OrganizationCreateNestedOneWithoutAccountsInput = {
+  create?: Prisma.XOR<Prisma.OrganizationCreateWithoutAccountsInput, Prisma.OrganizationUncheckedCreateWithoutAccountsInput>
+  connectOrCreate?: Prisma.OrganizationCreateOrConnectWithoutAccountsInput
+  connect?: Prisma.OrganizationWhereUniqueInput
+}
+
+export type OrganizationUpdateOneRequiredWithoutAccountsNestedInput = {
+  create?: Prisma.XOR<Prisma.OrganizationCreateWithoutAccountsInput, Prisma.OrganizationUncheckedCreateWithoutAccountsInput>
+  connectOrCreate?: Prisma.OrganizationCreateOrConnectWithoutAccountsInput
+  upsert?: Prisma.OrganizationUpsertWithoutAccountsInput
+  connect?: Prisma.OrganizationWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.OrganizationUpdateToOneWithWhereWithoutAccountsInput, Prisma.OrganizationUpdateWithoutAccountsInput>, Prisma.OrganizationUncheckedUpdateWithoutAccountsInput>
+}
+
+export type OrganizationCreateNestedOneWithoutJournalEntriesInput = {
+  create?: Prisma.XOR<Prisma.OrganizationCreateWithoutJournalEntriesInput, Prisma.OrganizationUncheckedCreateWithoutJournalEntriesInput>
+  connectOrCreate?: Prisma.OrganizationCreateOrConnectWithoutJournalEntriesInput
+  connect?: Prisma.OrganizationWhereUniqueInput
+}
+
+export type OrganizationUpdateOneRequiredWithoutJournalEntriesNestedInput = {
+  create?: Prisma.XOR<Prisma.OrganizationCreateWithoutJournalEntriesInput, Prisma.OrganizationUncheckedCreateWithoutJournalEntriesInput>
+  connectOrCreate?: Prisma.OrganizationCreateOrConnectWithoutJournalEntriesInput
+  upsert?: Prisma.OrganizationUpsertWithoutJournalEntriesInput
+  connect?: Prisma.OrganizationWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.OrganizationUpdateToOneWithWhereWithoutJournalEntriesInput, Prisma.OrganizationUpdateWithoutJournalEntriesInput>, Prisma.OrganizationUncheckedUpdateWithoutJournalEntriesInput>
+}
+
+export type OrganizationCreateNestedOneWithoutAccountingPeriodsInput = {
+  create?: Prisma.XOR<Prisma.OrganizationCreateWithoutAccountingPeriodsInput, Prisma.OrganizationUncheckedCreateWithoutAccountingPeriodsInput>
+  connectOrCreate?: Prisma.OrganizationCreateOrConnectWithoutAccountingPeriodsInput
+  connect?: Prisma.OrganizationWhereUniqueInput
+}
+
+export type OrganizationUpdateOneRequiredWithoutAccountingPeriodsNestedInput = {
+  create?: Prisma.XOR<Prisma.OrganizationCreateWithoutAccountingPeriodsInput, Prisma.OrganizationUncheckedCreateWithoutAccountingPeriodsInput>
+  connectOrCreate?: Prisma.OrganizationCreateOrConnectWithoutAccountingPeriodsInput
+  upsert?: Prisma.OrganizationUpsertWithoutAccountingPeriodsInput
+  connect?: Prisma.OrganizationWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.OrganizationUpdateToOneWithWhereWithoutAccountingPeriodsInput, Prisma.OrganizationUpdateWithoutAccountingPeriodsInput>, Prisma.OrganizationUncheckedUpdateWithoutAccountingPeriodsInput>
+}
+
+export type OrganizationCreateNestedOneWithoutJournalEntryEventsInput = {
+  create?: Prisma.XOR<Prisma.OrganizationCreateWithoutJournalEntryEventsInput, Prisma.OrganizationUncheckedCreateWithoutJournalEntryEventsInput>
+  connectOrCreate?: Prisma.OrganizationCreateOrConnectWithoutJournalEntryEventsInput
+  connect?: Prisma.OrganizationWhereUniqueInput
+}
+
+export type OrganizationUpdateOneRequiredWithoutJournalEntryEventsNestedInput = {
+  create?: Prisma.XOR<Prisma.OrganizationCreateWithoutJournalEntryEventsInput, Prisma.OrganizationUncheckedCreateWithoutJournalEntryEventsInput>
+  connectOrCreate?: Prisma.OrganizationCreateOrConnectWithoutJournalEntryEventsInput
+  upsert?: Prisma.OrganizationUpsertWithoutJournalEntryEventsInput
+  connect?: Prisma.OrganizationWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.OrganizationUpdateToOneWithWhereWithoutJournalEntryEventsInput, Prisma.OrganizationUpdateWithoutJournalEntryEventsInput>, Prisma.OrganizationUncheckedUpdateWithoutJournalEntryEventsInput>
+}
+
 export type OrganizationCreateWithoutUsersInput = {
   id?: string
   name: string
   legalName: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  deletedAt?: Date | string | null
   auditLogs?: Prisma.AuditLogCreateNestedManyWithoutOrganizationInput
+  accounts?: Prisma.AccountCreateNestedManyWithoutOrganizationInput
+  journalEntries?: Prisma.JournalEntryCreateNestedManyWithoutOrganizationInput
+  accountingPeriods?: Prisma.AccountingPeriodCreateNestedManyWithoutOrganizationInput
+  journalEntryEvents?: Prisma.JournalEntryEventCreateNestedManyWithoutOrganizationInput
 }
 
 export type OrganizationUncheckedCreateWithoutUsersInput = {
@@ -375,7 +490,12 @@ export type OrganizationUncheckedCreateWithoutUsersInput = {
   legalName: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  deletedAt?: Date | string | null
   auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutOrganizationInput
+  accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutOrganizationInput
+  journalEntries?: Prisma.JournalEntryUncheckedCreateNestedManyWithoutOrganizationInput
+  accountingPeriods?: Prisma.AccountingPeriodUncheckedCreateNestedManyWithoutOrganizationInput
+  journalEntryEvents?: Prisma.JournalEntryEventUncheckedCreateNestedManyWithoutOrganizationInput
 }
 
 export type OrganizationCreateOrConnectWithoutUsersInput = {
@@ -400,7 +520,12 @@ export type OrganizationUpdateWithoutUsersInput = {
   legalName?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   auditLogs?: Prisma.AuditLogUpdateManyWithoutOrganizationNestedInput
+  accounts?: Prisma.AccountUpdateManyWithoutOrganizationNestedInput
+  journalEntries?: Prisma.JournalEntryUpdateManyWithoutOrganizationNestedInput
+  accountingPeriods?: Prisma.AccountingPeriodUpdateManyWithoutOrganizationNestedInput
+  journalEntryEvents?: Prisma.JournalEntryEventUpdateManyWithoutOrganizationNestedInput
 }
 
 export type OrganizationUncheckedUpdateWithoutUsersInput = {
@@ -409,7 +534,12 @@ export type OrganizationUncheckedUpdateWithoutUsersInput = {
   legalName?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutOrganizationNestedInput
+  accounts?: Prisma.AccountUncheckedUpdateManyWithoutOrganizationNestedInput
+  journalEntries?: Prisma.JournalEntryUncheckedUpdateManyWithoutOrganizationNestedInput
+  accountingPeriods?: Prisma.AccountingPeriodUncheckedUpdateManyWithoutOrganizationNestedInput
+  journalEntryEvents?: Prisma.JournalEntryEventUncheckedUpdateManyWithoutOrganizationNestedInput
 }
 
 export type OrganizationCreateWithoutAuditLogsInput = {
@@ -418,7 +548,12 @@ export type OrganizationCreateWithoutAuditLogsInput = {
   legalName: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  deletedAt?: Date | string | null
   users?: Prisma.UserCreateNestedManyWithoutOrganizationInput
+  accounts?: Prisma.AccountCreateNestedManyWithoutOrganizationInput
+  journalEntries?: Prisma.JournalEntryCreateNestedManyWithoutOrganizationInput
+  accountingPeriods?: Prisma.AccountingPeriodCreateNestedManyWithoutOrganizationInput
+  journalEntryEvents?: Prisma.JournalEntryEventCreateNestedManyWithoutOrganizationInput
 }
 
 export type OrganizationUncheckedCreateWithoutAuditLogsInput = {
@@ -427,7 +562,12 @@ export type OrganizationUncheckedCreateWithoutAuditLogsInput = {
   legalName: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  deletedAt?: Date | string | null
   users?: Prisma.UserUncheckedCreateNestedManyWithoutOrganizationInput
+  accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutOrganizationInput
+  journalEntries?: Prisma.JournalEntryUncheckedCreateNestedManyWithoutOrganizationInput
+  accountingPeriods?: Prisma.AccountingPeriodUncheckedCreateNestedManyWithoutOrganizationInput
+  journalEntryEvents?: Prisma.JournalEntryEventUncheckedCreateNestedManyWithoutOrganizationInput
 }
 
 export type OrganizationCreateOrConnectWithoutAuditLogsInput = {
@@ -452,7 +592,12 @@ export type OrganizationUpdateWithoutAuditLogsInput = {
   legalName?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   users?: Prisma.UserUpdateManyWithoutOrganizationNestedInput
+  accounts?: Prisma.AccountUpdateManyWithoutOrganizationNestedInput
+  journalEntries?: Prisma.JournalEntryUpdateManyWithoutOrganizationNestedInput
+  accountingPeriods?: Prisma.AccountingPeriodUpdateManyWithoutOrganizationNestedInput
+  journalEntryEvents?: Prisma.JournalEntryEventUpdateManyWithoutOrganizationNestedInput
 }
 
 export type OrganizationUncheckedUpdateWithoutAuditLogsInput = {
@@ -461,7 +606,300 @@ export type OrganizationUncheckedUpdateWithoutAuditLogsInput = {
   legalName?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   users?: Prisma.UserUncheckedUpdateManyWithoutOrganizationNestedInput
+  accounts?: Prisma.AccountUncheckedUpdateManyWithoutOrganizationNestedInput
+  journalEntries?: Prisma.JournalEntryUncheckedUpdateManyWithoutOrganizationNestedInput
+  accountingPeriods?: Prisma.AccountingPeriodUncheckedUpdateManyWithoutOrganizationNestedInput
+  journalEntryEvents?: Prisma.JournalEntryEventUncheckedUpdateManyWithoutOrganizationNestedInput
+}
+
+export type OrganizationCreateWithoutAccountsInput = {
+  id?: string
+  name: string
+  legalName: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  users?: Prisma.UserCreateNestedManyWithoutOrganizationInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutOrganizationInput
+  journalEntries?: Prisma.JournalEntryCreateNestedManyWithoutOrganizationInput
+  accountingPeriods?: Prisma.AccountingPeriodCreateNestedManyWithoutOrganizationInput
+  journalEntryEvents?: Prisma.JournalEntryEventCreateNestedManyWithoutOrganizationInput
+}
+
+export type OrganizationUncheckedCreateWithoutAccountsInput = {
+  id?: string
+  name: string
+  legalName: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  users?: Prisma.UserUncheckedCreateNestedManyWithoutOrganizationInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutOrganizationInput
+  journalEntries?: Prisma.JournalEntryUncheckedCreateNestedManyWithoutOrganizationInput
+  accountingPeriods?: Prisma.AccountingPeriodUncheckedCreateNestedManyWithoutOrganizationInput
+  journalEntryEvents?: Prisma.JournalEntryEventUncheckedCreateNestedManyWithoutOrganizationInput
+}
+
+export type OrganizationCreateOrConnectWithoutAccountsInput = {
+  where: Prisma.OrganizationWhereUniqueInput
+  create: Prisma.XOR<Prisma.OrganizationCreateWithoutAccountsInput, Prisma.OrganizationUncheckedCreateWithoutAccountsInput>
+}
+
+export type OrganizationUpsertWithoutAccountsInput = {
+  update: Prisma.XOR<Prisma.OrganizationUpdateWithoutAccountsInput, Prisma.OrganizationUncheckedUpdateWithoutAccountsInput>
+  create: Prisma.XOR<Prisma.OrganizationCreateWithoutAccountsInput, Prisma.OrganizationUncheckedCreateWithoutAccountsInput>
+  where?: Prisma.OrganizationWhereInput
+}
+
+export type OrganizationUpdateToOneWithWhereWithoutAccountsInput = {
+  where?: Prisma.OrganizationWhereInput
+  data: Prisma.XOR<Prisma.OrganizationUpdateWithoutAccountsInput, Prisma.OrganizationUncheckedUpdateWithoutAccountsInput>
+}
+
+export type OrganizationUpdateWithoutAccountsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  legalName?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  users?: Prisma.UserUpdateManyWithoutOrganizationNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutOrganizationNestedInput
+  journalEntries?: Prisma.JournalEntryUpdateManyWithoutOrganizationNestedInput
+  accountingPeriods?: Prisma.AccountingPeriodUpdateManyWithoutOrganizationNestedInput
+  journalEntryEvents?: Prisma.JournalEntryEventUpdateManyWithoutOrganizationNestedInput
+}
+
+export type OrganizationUncheckedUpdateWithoutAccountsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  legalName?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  users?: Prisma.UserUncheckedUpdateManyWithoutOrganizationNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutOrganizationNestedInput
+  journalEntries?: Prisma.JournalEntryUncheckedUpdateManyWithoutOrganizationNestedInput
+  accountingPeriods?: Prisma.AccountingPeriodUncheckedUpdateManyWithoutOrganizationNestedInput
+  journalEntryEvents?: Prisma.JournalEntryEventUncheckedUpdateManyWithoutOrganizationNestedInput
+}
+
+export type OrganizationCreateWithoutJournalEntriesInput = {
+  id?: string
+  name: string
+  legalName: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  users?: Prisma.UserCreateNestedManyWithoutOrganizationInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutOrganizationInput
+  accounts?: Prisma.AccountCreateNestedManyWithoutOrganizationInput
+  accountingPeriods?: Prisma.AccountingPeriodCreateNestedManyWithoutOrganizationInput
+  journalEntryEvents?: Prisma.JournalEntryEventCreateNestedManyWithoutOrganizationInput
+}
+
+export type OrganizationUncheckedCreateWithoutJournalEntriesInput = {
+  id?: string
+  name: string
+  legalName: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  users?: Prisma.UserUncheckedCreateNestedManyWithoutOrganizationInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutOrganizationInput
+  accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutOrganizationInput
+  accountingPeriods?: Prisma.AccountingPeriodUncheckedCreateNestedManyWithoutOrganizationInput
+  journalEntryEvents?: Prisma.JournalEntryEventUncheckedCreateNestedManyWithoutOrganizationInput
+}
+
+export type OrganizationCreateOrConnectWithoutJournalEntriesInput = {
+  where: Prisma.OrganizationWhereUniqueInput
+  create: Prisma.XOR<Prisma.OrganizationCreateWithoutJournalEntriesInput, Prisma.OrganizationUncheckedCreateWithoutJournalEntriesInput>
+}
+
+export type OrganizationUpsertWithoutJournalEntriesInput = {
+  update: Prisma.XOR<Prisma.OrganizationUpdateWithoutJournalEntriesInput, Prisma.OrganizationUncheckedUpdateWithoutJournalEntriesInput>
+  create: Prisma.XOR<Prisma.OrganizationCreateWithoutJournalEntriesInput, Prisma.OrganizationUncheckedCreateWithoutJournalEntriesInput>
+  where?: Prisma.OrganizationWhereInput
+}
+
+export type OrganizationUpdateToOneWithWhereWithoutJournalEntriesInput = {
+  where?: Prisma.OrganizationWhereInput
+  data: Prisma.XOR<Prisma.OrganizationUpdateWithoutJournalEntriesInput, Prisma.OrganizationUncheckedUpdateWithoutJournalEntriesInput>
+}
+
+export type OrganizationUpdateWithoutJournalEntriesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  legalName?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  users?: Prisma.UserUpdateManyWithoutOrganizationNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutOrganizationNestedInput
+  accounts?: Prisma.AccountUpdateManyWithoutOrganizationNestedInput
+  accountingPeriods?: Prisma.AccountingPeriodUpdateManyWithoutOrganizationNestedInput
+  journalEntryEvents?: Prisma.JournalEntryEventUpdateManyWithoutOrganizationNestedInput
+}
+
+export type OrganizationUncheckedUpdateWithoutJournalEntriesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  legalName?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  users?: Prisma.UserUncheckedUpdateManyWithoutOrganizationNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutOrganizationNestedInput
+  accounts?: Prisma.AccountUncheckedUpdateManyWithoutOrganizationNestedInput
+  accountingPeriods?: Prisma.AccountingPeriodUncheckedUpdateManyWithoutOrganizationNestedInput
+  journalEntryEvents?: Prisma.JournalEntryEventUncheckedUpdateManyWithoutOrganizationNestedInput
+}
+
+export type OrganizationCreateWithoutAccountingPeriodsInput = {
+  id?: string
+  name: string
+  legalName: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  users?: Prisma.UserCreateNestedManyWithoutOrganizationInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutOrganizationInput
+  accounts?: Prisma.AccountCreateNestedManyWithoutOrganizationInput
+  journalEntries?: Prisma.JournalEntryCreateNestedManyWithoutOrganizationInput
+  journalEntryEvents?: Prisma.JournalEntryEventCreateNestedManyWithoutOrganizationInput
+}
+
+export type OrganizationUncheckedCreateWithoutAccountingPeriodsInput = {
+  id?: string
+  name: string
+  legalName: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  users?: Prisma.UserUncheckedCreateNestedManyWithoutOrganizationInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutOrganizationInput
+  accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutOrganizationInput
+  journalEntries?: Prisma.JournalEntryUncheckedCreateNestedManyWithoutOrganizationInput
+  journalEntryEvents?: Prisma.JournalEntryEventUncheckedCreateNestedManyWithoutOrganizationInput
+}
+
+export type OrganizationCreateOrConnectWithoutAccountingPeriodsInput = {
+  where: Prisma.OrganizationWhereUniqueInput
+  create: Prisma.XOR<Prisma.OrganizationCreateWithoutAccountingPeriodsInput, Prisma.OrganizationUncheckedCreateWithoutAccountingPeriodsInput>
+}
+
+export type OrganizationUpsertWithoutAccountingPeriodsInput = {
+  update: Prisma.XOR<Prisma.OrganizationUpdateWithoutAccountingPeriodsInput, Prisma.OrganizationUncheckedUpdateWithoutAccountingPeriodsInput>
+  create: Prisma.XOR<Prisma.OrganizationCreateWithoutAccountingPeriodsInput, Prisma.OrganizationUncheckedCreateWithoutAccountingPeriodsInput>
+  where?: Prisma.OrganizationWhereInput
+}
+
+export type OrganizationUpdateToOneWithWhereWithoutAccountingPeriodsInput = {
+  where?: Prisma.OrganizationWhereInput
+  data: Prisma.XOR<Prisma.OrganizationUpdateWithoutAccountingPeriodsInput, Prisma.OrganizationUncheckedUpdateWithoutAccountingPeriodsInput>
+}
+
+export type OrganizationUpdateWithoutAccountingPeriodsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  legalName?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  users?: Prisma.UserUpdateManyWithoutOrganizationNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutOrganizationNestedInput
+  accounts?: Prisma.AccountUpdateManyWithoutOrganizationNestedInput
+  journalEntries?: Prisma.JournalEntryUpdateManyWithoutOrganizationNestedInput
+  journalEntryEvents?: Prisma.JournalEntryEventUpdateManyWithoutOrganizationNestedInput
+}
+
+export type OrganizationUncheckedUpdateWithoutAccountingPeriodsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  legalName?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  users?: Prisma.UserUncheckedUpdateManyWithoutOrganizationNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutOrganizationNestedInput
+  accounts?: Prisma.AccountUncheckedUpdateManyWithoutOrganizationNestedInput
+  journalEntries?: Prisma.JournalEntryUncheckedUpdateManyWithoutOrganizationNestedInput
+  journalEntryEvents?: Prisma.JournalEntryEventUncheckedUpdateManyWithoutOrganizationNestedInput
+}
+
+export type OrganizationCreateWithoutJournalEntryEventsInput = {
+  id?: string
+  name: string
+  legalName: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  users?: Prisma.UserCreateNestedManyWithoutOrganizationInput
+  auditLogs?: Prisma.AuditLogCreateNestedManyWithoutOrganizationInput
+  accounts?: Prisma.AccountCreateNestedManyWithoutOrganizationInput
+  journalEntries?: Prisma.JournalEntryCreateNestedManyWithoutOrganizationInput
+  accountingPeriods?: Prisma.AccountingPeriodCreateNestedManyWithoutOrganizationInput
+}
+
+export type OrganizationUncheckedCreateWithoutJournalEntryEventsInput = {
+  id?: string
+  name: string
+  legalName: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  deletedAt?: Date | string | null
+  users?: Prisma.UserUncheckedCreateNestedManyWithoutOrganizationInput
+  auditLogs?: Prisma.AuditLogUncheckedCreateNestedManyWithoutOrganizationInput
+  accounts?: Prisma.AccountUncheckedCreateNestedManyWithoutOrganizationInput
+  journalEntries?: Prisma.JournalEntryUncheckedCreateNestedManyWithoutOrganizationInput
+  accountingPeriods?: Prisma.AccountingPeriodUncheckedCreateNestedManyWithoutOrganizationInput
+}
+
+export type OrganizationCreateOrConnectWithoutJournalEntryEventsInput = {
+  where: Prisma.OrganizationWhereUniqueInput
+  create: Prisma.XOR<Prisma.OrganizationCreateWithoutJournalEntryEventsInput, Prisma.OrganizationUncheckedCreateWithoutJournalEntryEventsInput>
+}
+
+export type OrganizationUpsertWithoutJournalEntryEventsInput = {
+  update: Prisma.XOR<Prisma.OrganizationUpdateWithoutJournalEntryEventsInput, Prisma.OrganizationUncheckedUpdateWithoutJournalEntryEventsInput>
+  create: Prisma.XOR<Prisma.OrganizationCreateWithoutJournalEntryEventsInput, Prisma.OrganizationUncheckedCreateWithoutJournalEntryEventsInput>
+  where?: Prisma.OrganizationWhereInput
+}
+
+export type OrganizationUpdateToOneWithWhereWithoutJournalEntryEventsInput = {
+  where?: Prisma.OrganizationWhereInput
+  data: Prisma.XOR<Prisma.OrganizationUpdateWithoutJournalEntryEventsInput, Prisma.OrganizationUncheckedUpdateWithoutJournalEntryEventsInput>
+}
+
+export type OrganizationUpdateWithoutJournalEntryEventsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  legalName?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  users?: Prisma.UserUpdateManyWithoutOrganizationNestedInput
+  auditLogs?: Prisma.AuditLogUpdateManyWithoutOrganizationNestedInput
+  accounts?: Prisma.AccountUpdateManyWithoutOrganizationNestedInput
+  journalEntries?: Prisma.JournalEntryUpdateManyWithoutOrganizationNestedInput
+  accountingPeriods?: Prisma.AccountingPeriodUpdateManyWithoutOrganizationNestedInput
+}
+
+export type OrganizationUncheckedUpdateWithoutJournalEntryEventsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  legalName?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  deletedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  users?: Prisma.UserUncheckedUpdateManyWithoutOrganizationNestedInput
+  auditLogs?: Prisma.AuditLogUncheckedUpdateManyWithoutOrganizationNestedInput
+  accounts?: Prisma.AccountUncheckedUpdateManyWithoutOrganizationNestedInput
+  journalEntries?: Prisma.JournalEntryUncheckedUpdateManyWithoutOrganizationNestedInput
+  accountingPeriods?: Prisma.AccountingPeriodUncheckedUpdateManyWithoutOrganizationNestedInput
 }
 
 
@@ -472,11 +910,19 @@ export type OrganizationUncheckedUpdateWithoutAuditLogsInput = {
 export type OrganizationCountOutputType = {
   users: number
   auditLogs: number
+  accounts: number
+  journalEntries: number
+  accountingPeriods: number
+  journalEntryEvents: number
 }
 
 export type OrganizationCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   users?: boolean | OrganizationCountOutputTypeCountUsersArgs
   auditLogs?: boolean | OrganizationCountOutputTypeCountAuditLogsArgs
+  accounts?: boolean | OrganizationCountOutputTypeCountAccountsArgs
+  journalEntries?: boolean | OrganizationCountOutputTypeCountJournalEntriesArgs
+  accountingPeriods?: boolean | OrganizationCountOutputTypeCountAccountingPeriodsArgs
+  journalEntryEvents?: boolean | OrganizationCountOutputTypeCountJournalEntryEventsArgs
 }
 
 /**
@@ -503,6 +949,34 @@ export type OrganizationCountOutputTypeCountAuditLogsArgs<ExtArgs extends runtim
   where?: Prisma.AuditLogWhereInput
 }
 
+/**
+ * OrganizationCountOutputType without action
+ */
+export type OrganizationCountOutputTypeCountAccountsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.AccountWhereInput
+}
+
+/**
+ * OrganizationCountOutputType without action
+ */
+export type OrganizationCountOutputTypeCountJournalEntriesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.JournalEntryWhereInput
+}
+
+/**
+ * OrganizationCountOutputType without action
+ */
+export type OrganizationCountOutputTypeCountAccountingPeriodsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.AccountingPeriodWhereInput
+}
+
+/**
+ * OrganizationCountOutputType without action
+ */
+export type OrganizationCountOutputTypeCountJournalEntryEventsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.JournalEntryEventWhereInput
+}
+
 
 export type OrganizationSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -510,8 +984,13 @@ export type OrganizationSelect<ExtArgs extends runtime.Types.Extensions.Internal
   legalName?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  deletedAt?: boolean
   users?: boolean | Prisma.Organization$usersArgs<ExtArgs>
   auditLogs?: boolean | Prisma.Organization$auditLogsArgs<ExtArgs>
+  accounts?: boolean | Prisma.Organization$accountsArgs<ExtArgs>
+  journalEntries?: boolean | Prisma.Organization$journalEntriesArgs<ExtArgs>
+  accountingPeriods?: boolean | Prisma.Organization$accountingPeriodsArgs<ExtArgs>
+  journalEntryEvents?: boolean | Prisma.Organization$journalEntryEventsArgs<ExtArgs>
   _count?: boolean | Prisma.OrganizationCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["organization"]>
 
@@ -521,6 +1000,7 @@ export type OrganizationSelectCreateManyAndReturn<ExtArgs extends runtime.Types.
   legalName?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  deletedAt?: boolean
 }, ExtArgs["result"]["organization"]>
 
 export type OrganizationSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -529,6 +1009,7 @@ export type OrganizationSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.
   legalName?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  deletedAt?: boolean
 }, ExtArgs["result"]["organization"]>
 
 export type OrganizationSelectScalar = {
@@ -537,12 +1018,17 @@ export type OrganizationSelectScalar = {
   legalName?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  deletedAt?: boolean
 }
 
-export type OrganizationOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "legalName" | "createdAt" | "updatedAt", ExtArgs["result"]["organization"]>
+export type OrganizationOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "legalName" | "createdAt" | "updatedAt" | "deletedAt", ExtArgs["result"]["organization"]>
 export type OrganizationInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   users?: boolean | Prisma.Organization$usersArgs<ExtArgs>
   auditLogs?: boolean | Prisma.Organization$auditLogsArgs<ExtArgs>
+  accounts?: boolean | Prisma.Organization$accountsArgs<ExtArgs>
+  journalEntries?: boolean | Prisma.Organization$journalEntriesArgs<ExtArgs>
+  accountingPeriods?: boolean | Prisma.Organization$accountingPeriodsArgs<ExtArgs>
+  journalEntryEvents?: boolean | Prisma.Organization$journalEntryEventsArgs<ExtArgs>
   _count?: boolean | Prisma.OrganizationCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type OrganizationIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -553,6 +1039,10 @@ export type $OrganizationPayload<ExtArgs extends runtime.Types.Extensions.Intern
   objects: {
     users: Prisma.$UserPayload<ExtArgs>[]
     auditLogs: Prisma.$AuditLogPayload<ExtArgs>[]
+    accounts: Prisma.$AccountPayload<ExtArgs>[]
+    journalEntries: Prisma.$JournalEntryPayload<ExtArgs>[]
+    accountingPeriods: Prisma.$AccountingPeriodPayload<ExtArgs>[]
+    journalEntryEvents: Prisma.$JournalEntryEventPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -560,6 +1050,7 @@ export type $OrganizationPayload<ExtArgs extends runtime.Types.Extensions.Intern
     legalName: string
     createdAt: Date
     updatedAt: Date
+    deletedAt: Date | null
   }, ExtArgs["result"]["organization"]>
   composites: {}
 }
@@ -956,6 +1447,10 @@ export interface Prisma__OrganizationClient<T, Null = never, ExtArgs extends run
   readonly [Symbol.toStringTag]: "PrismaPromise"
   users<T extends Prisma.Organization$usersArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Organization$usersArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   auditLogs<T extends Prisma.Organization$auditLogsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Organization$auditLogsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AuditLogPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  accounts<T extends Prisma.Organization$accountsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Organization$accountsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AccountPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  journalEntries<T extends Prisma.Organization$journalEntriesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Organization$journalEntriesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$JournalEntryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  accountingPeriods<T extends Prisma.Organization$accountingPeriodsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Organization$accountingPeriodsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$AccountingPeriodPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  journalEntryEvents<T extends Prisma.Organization$journalEntryEventsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Organization$journalEntryEventsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$JournalEntryEventPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -990,6 +1485,7 @@ export interface OrganizationFieldRefs {
   readonly legalName: Prisma.FieldRef<"Organization", 'String'>
   readonly createdAt: Prisma.FieldRef<"Organization", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"Organization", 'DateTime'>
+  readonly deletedAt: Prisma.FieldRef<"Organization", 'DateTime'>
 }
     
 
@@ -1428,6 +1924,102 @@ export type Organization$auditLogsArgs<ExtArgs extends runtime.Types.Extensions.
   take?: number
   skip?: number
   distinct?: Prisma.AuditLogScalarFieldEnum | Prisma.AuditLogScalarFieldEnum[]
+}
+
+/**
+ * Organization.accounts
+ */
+export type Organization$accountsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the Account
+   */
+  select?: Prisma.AccountSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the Account
+   */
+  omit?: Prisma.AccountOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.AccountInclude<ExtArgs> | null
+  where?: Prisma.AccountWhereInput
+  orderBy?: Prisma.AccountOrderByWithRelationInput | Prisma.AccountOrderByWithRelationInput[]
+  cursor?: Prisma.AccountWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.AccountScalarFieldEnum | Prisma.AccountScalarFieldEnum[]
+}
+
+/**
+ * Organization.journalEntries
+ */
+export type Organization$journalEntriesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the JournalEntry
+   */
+  select?: Prisma.JournalEntrySelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the JournalEntry
+   */
+  omit?: Prisma.JournalEntryOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.JournalEntryInclude<ExtArgs> | null
+  where?: Prisma.JournalEntryWhereInput
+  orderBy?: Prisma.JournalEntryOrderByWithRelationInput | Prisma.JournalEntryOrderByWithRelationInput[]
+  cursor?: Prisma.JournalEntryWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.JournalEntryScalarFieldEnum | Prisma.JournalEntryScalarFieldEnum[]
+}
+
+/**
+ * Organization.accountingPeriods
+ */
+export type Organization$accountingPeriodsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the AccountingPeriod
+   */
+  select?: Prisma.AccountingPeriodSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the AccountingPeriod
+   */
+  omit?: Prisma.AccountingPeriodOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.AccountingPeriodInclude<ExtArgs> | null
+  where?: Prisma.AccountingPeriodWhereInput
+  orderBy?: Prisma.AccountingPeriodOrderByWithRelationInput | Prisma.AccountingPeriodOrderByWithRelationInput[]
+  cursor?: Prisma.AccountingPeriodWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.AccountingPeriodScalarFieldEnum | Prisma.AccountingPeriodScalarFieldEnum[]
+}
+
+/**
+ * Organization.journalEntryEvents
+ */
+export type Organization$journalEntryEventsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the JournalEntryEvent
+   */
+  select?: Prisma.JournalEntryEventSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the JournalEntryEvent
+   */
+  omit?: Prisma.JournalEntryEventOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.JournalEntryEventInclude<ExtArgs> | null
+  where?: Prisma.JournalEntryEventWhereInput
+  orderBy?: Prisma.JournalEntryEventOrderByWithRelationInput | Prisma.JournalEntryEventOrderByWithRelationInput[]
+  cursor?: Prisma.JournalEntryEventWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.JournalEntryEventScalarFieldEnum | Prisma.JournalEntryEventScalarFieldEnum[]
 }
 
 /**

@@ -61,3 +61,28 @@ export type Session = Prisma.SessionModel
  * 
  */
 export type AuditLog = Prisma.AuditLogModel
+/**
+ * Model Account
+ * 
+ */
+export type Account = Prisma.AccountModel
+/**
+ * Model JournalEntry
+ * 
+ */
+export type JournalEntry = Prisma.JournalEntryModel
+/**
+ * Model JournalLine
+ * 
+ */
+export type JournalLine = Prisma.JournalLineModel
+/**
+ * Model AccountingPeriod
+ * 
+ */
+export type AccountingPeriod = Prisma.AccountingPeriodModel
+/**
+ * Model JournalEntryEvent
+ * 
+ */
+export type JournalEntryEvent = Prisma.JournalEntryEventModel

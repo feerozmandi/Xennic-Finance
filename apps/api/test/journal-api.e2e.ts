@@ -198,7 +198,15 @@ describe.skipIf(!hasDatabase)('journal API', () => {
     const foreign = await context.http.get(api(`/${entryId}`)).set('Cookie', otherCookie)
     expect(foreign.status).toBe(404)
     const foreignList = await context.http.get(api('')).set('Cookie', otherCookie)
-    expect(assertJsonBody(foreignList).items).toHaveLength(0)
+    expect(foreignList.status).toBe(200)
+
+    const foreignListBody = assertJsonBody(foreignList)
+    expect(foreignListBody.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: otherEntryId })]),
+    )
+    expect(foreignListBody.items).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: entryId })]),
+    )
   })
 
   it('rejects a stale version with 409', async () => {

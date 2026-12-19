@@ -54,7 +54,12 @@ export const ModelName = {
   Organization: 'Organization',
   User: 'User',
   Session: 'Session',
-  AuditLog: 'AuditLog'
+  AuditLog: 'AuditLog',
+  Account: 'Account',
+  JournalEntry: 'JournalEntry',
+  JournalLine: 'JournalLine',
+  AccountingPeriod: 'AccountingPeriod',
+  JournalEntryEvent: 'JournalEntryEvent'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -78,7 +83,8 @@ export const OrganizationScalarFieldEnum = {
   name: 'name',
   legalName: 'legalName',
   createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
+  updatedAt: 'updatedAt',
+  deletedAt: 'deletedAt'
 } as const
 
 export type OrganizationScalarFieldEnum = (typeof OrganizationScalarFieldEnum)[keyof typeof OrganizationScalarFieldEnum]
@@ -127,6 +133,84 @@ export const AuditLogScalarFieldEnum = {
 export type AuditLogScalarFieldEnum = (typeof AuditLogScalarFieldEnum)[keyof typeof AuditLogScalarFieldEnum]
 
 
+export const AccountScalarFieldEnum = {
+  id: 'id',
+  organizationId: 'organizationId',
+  code: 'code',
+  name: 'name',
+  type: 'type',
+  normalBalance: 'normalBalance',
+  parentId: 'parentId',
+  isActive: 'isActive',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AccountScalarFieldEnum = (typeof AccountScalarFieldEnum)[keyof typeof AccountScalarFieldEnum]
+
+
+export const JournalEntryScalarFieldEnum = {
+  id: 'id',
+  organizationId: 'organizationId',
+  status: 'status',
+  entryDate: 'entryDate',
+  description: 'description',
+  idempotencyKey: 'idempotencyKey',
+  version: 'version',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  deletedAt: 'deletedAt',
+  reversalOfEntryId: 'reversalOfEntryId'
+} as const
+
+export type JournalEntryScalarFieldEnum = (typeof JournalEntryScalarFieldEnum)[keyof typeof JournalEntryScalarFieldEnum]
+
+
+export const JournalLineScalarFieldEnum = {
+  id: 'id',
+  organizationId: 'organizationId',
+  entryId: 'entryId',
+  accountId: 'accountId',
+  side: 'side',
+  amountMinor: 'amountMinor',
+  memo: 'memo',
+  createdAt: 'createdAt'
+} as const
+
+export type JournalLineScalarFieldEnum = (typeof JournalLineScalarFieldEnum)[keyof typeof JournalLineScalarFieldEnum]
+
+
+export const AccountingPeriodScalarFieldEnum = {
+  id: 'id',
+  organizationId: 'organizationId',
+  fiscalYear: 'fiscalYear',
+  number: 'number',
+  startDate: 'startDate',
+  endDate: 'endDate',
+  status: 'status',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type AccountingPeriodScalarFieldEnum = (typeof AccountingPeriodScalarFieldEnum)[keyof typeof AccountingPeriodScalarFieldEnum]
+
+
+export const JournalEntryEventScalarFieldEnum = {
+  id: 'id',
+  organizationId: 'organizationId',
+  entryId: 'entryId',
+  eventType: 'eventType',
+  actorUserId: 'actorUserId',
+  occurredAt: 'occurredAt',
+  beforeState: 'beforeState',
+  afterState: 'afterState',
+  reason: 'reason',
+  correlationId: 'correlationId'
+} as const
+
+export type JournalEntryEventScalarFieldEnum = (typeof JournalEntryEventScalarFieldEnum)[keyof typeof JournalEntryEventScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -140,6 +224,14 @@ export const JsonNullValueInput = {
 } as const
 
 export type JsonNullValueInput = (typeof JsonNullValueInput)[keyof typeof JsonNullValueInput]
+
+
+export const NullableJsonNullValueInput = {
+  DbNull: DbNull,
+  JsonNull: JsonNull
+} as const
+
+export type NullableJsonNullValueInput = (typeof NullableJsonNullValueInput)[keyof typeof NullableJsonNullValueInput]
 
 
 export const QueryMode = {
