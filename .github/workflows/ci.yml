@@ -69,6 +69,13 @@ jobs:
     services:
       postgres:
         image: postgres:18.7
+        # D-17 (registry authentication): the runner authenticates to Docker
+        # Hub with these repository secrets before it pulls the pinned image,
+        # so the pull travels over an authenticated session instead of relying
+        # on anonymous pulls. The values are referenced, never inlined.
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           POSTGRES_USER: xennic_app
           POSTGRES_PASSWORD: replace-me-ci
